@@ -7,6 +7,7 @@
   const colors = new Map();
   let nextColor = 5;
   let terms = [], saved = [], items = [], cursor = null, request = 0, busy = false, personal = 0, device = null, currentUser = null;
+  let poolDays = 30, poolRequest = 0, poolLoaded = false; // 키워드 풀(O15 A단계)
   const color = name => {
     const key = norm(name);
     const stored = saved.find(k => norm(k.name) === key);
@@ -17,7 +18,12 @@
   const colorStyle = name => color(name) < 8 ? '' : ` style="--kw-color:hsl(${(color(name) * 137.508) % 360} 55% 48%)"`;
   const chip = name => `<span class="kw-chip kw-color-${color(name)}"${colorStyle(name)}>${escape(name)}</span>`;
   root.innerHTML = `<div class="wrap kw-page">
-    <h1>관심 키워드 타임라인</h1><p class="kw-note">관심 있는 주제의 주요 보도를 시간순으로 확인하세요.</p>
+    <h1>관심 키워드 타임라인</h1><p class="kw-note">최근 주요 뉴스에서 뽑은 키워드를 고르거나, 직접 검색해 주요 보도를 시간순으로 확인하세요.</p>
+    <div class="kw-panel kw-pool-panel"><h2 class="kw-pool-title">최근 주요 뉴스 키워드</h2>
+    <div class="kw-actions" role="group" aria-label="키워드 집계 기간"><button class="chip-btn" type="button" data-kw-pool="7">최근 7일</button><button class="chip-btn" type="button" data-kw-pool="30">최근 30일</button></div>
+    <div class="kw-pool" id="kwPool"></div>
+    <p class="kw-note kw-pool-status" id="kwPoolStatus" role="status" aria-live="polite"></p>
+    <p class="kw-note">이슈랭크가 수집한 뉴스의 랭킹에서 뽑은 키워드입니다. 수집한 날 기준으로 여러 날 오른 것만 보여 줍니다.</p></div>
     <div class="kw-panel"><form class="kw-search" id="kwSearch"><label class="sr-only" for="kwInput">키워드</label><input id="kwInput" name="keyword" minlength="2" maxlength="40" placeholder="기업·인물·주제 검색" autocomplete="off" required><button class="kw-primary" type="submit">키워드 추가</button></form>
     <div class="kw-chips" id="kwSelected" aria-label="선택한 키워드"></div>
     <p class="kw-note">최대 3개를 함께 봅니다. 키워드를 누르면 비교에서 빠지며 관심 저장은 유지됩니다.</p>
@@ -40,6 +46,8 @@
     $('kwSaved').innerHTML = saved.map(k => `<div class="kw-saved"><button type="button" class="kw-chip kw-color-${k.color}" data-kw-select="${escape(k.name)}" aria-pressed="${terms.some(t => norm(t) === norm(k.name))}">${escape(k.name)}</button><label><input type="checkbox" data-kw-alert="${k.id}" ${k.alerts ? 'checked' : ''}>아침 알림</label><button type="button" class="kw-danger" data-kw-delete="${k.id}">삭제</button></div>`).join('');
     $('kwAccount').innerHTML = state.loggedIn ? `<p class="kw-note">${escape(state.user.name)}의 관심 키워드 <button type="button" class="chip-btn" id="kwLogout">로그아웃</button></p>` : '<p class="kw-note">관심 키워드를 저장하려면 <button type="button" class="chip-btn" data-login>로그인</button>해 주세요.</p>';
     $('kwDevice').hidden = !state.loggedIn;
+    // 풀 목록은 다시 불러오지 않고 선택 표시만 맞춘다
+    for (const b of root.querySelectorAll('.kw-pool-item')) b.setAttribute('aria-pressed', String(terms.some(t => norm(t) === norm(b.dataset.kwSelect))));
   }
   function add(name) {
     name = name.trim();
@@ -77,6 +85,29 @@
     } catch (e) { if (seq === request) { status((e.message || '뉴스를 불러오지 못했습니다') + ' 검색 버튼으로 다시 시도해 주세요.', true); } }
     finally { if (seq === request) $('kwMore').disabled = false; }
   }
+  // 키워드 풀(O15 A단계 · AC-17-4): 목록 · 기간 단추 · 빈 이유 구별. 개인 자료를 쓰지 않아 로그인과 무관하다
+  async function loadPool() {
+    const seq = ++poolRequest;
+    for (const b of root.querySelectorAll('[data-kw-pool]')) b.setAttribute('aria-pressed', String(Number(b.dataset.kwPool) === poolDays));
+    const note = (text, error = false) => { $('kwPoolStatus').textContent = text; $('kwPoolStatus').classList.toggle('kw-error', error); };
+    note('키워드를 불러오고 있습니다…');
+    try {
+      const data = await api('/keyword-pool?days=' + poolDays);
+      if (seq !== poolRequest) return;
+      $('kwPool').innerHTML = data.items.map(item => `<button type="button" class="kw-pool-item" data-kw-select="${escape(item.name)}" aria-pressed="${terms.some(t => norm(t) === norm(item.name))}">
+        <span class="kw-pool-name">${escape(item.name)}</span><span class="kw-pool-meta">${item.days}일 랭킹 · 사건 ${item.events}건 · ${item.sections.map(k => escape(SEC[k]?.name ?? k)).join(' · ')}</span></button>`).join('');
+      if (data.items.length) note(`최근 ${data.days}일에 여러 날 랭킹에 오른 키워드 ${data.items.length}개${data.updatedAt ? ' · 마지막 갱신 ' + new Date(data.updatedAt).toLocaleString('ko-KR') : ''}`);
+      else if (!data.firstDate) note('아직 저장된 뉴스가 없습니다.');
+      else if (!data.events) note(`최근 ${data.days}일에 저장된 이슈가 없습니다. 저장된 보도는 ${data.firstDate} ~ ${data.lastDate}입니다.`);
+      else if (!data.taggedEvents) note(`최근 ${data.days}일 이슈에는 아직 키워드가 붙어 있지 않습니다. 검색창으로 직접 찾아 주세요.`);
+      else note(`최근 ${data.days}일에 여러 날 이어 랭킹에 오른 키워드가 없습니다. 기간을 넓히거나 직접 검색해 주세요.`);
+    } catch (e) {
+      if (seq !== poolRequest) return;
+      $('kwPool').innerHTML = '';
+      note((e.message || '키워드를 불러오지 못했습니다') + ' 기간 단추로 다시 시도해 주세요.', true);
+    }
+  }
+
   async function subscription() {
     if (!('serviceWorker' in navigator)) return null;
     const reg = await navigator.serviceWorker.getRegistration('/');
@@ -128,6 +159,7 @@
       const term = b.dataset.kwSelect;
       if (terms.some(t => norm(t) === norm(term))) { terms = terms.filter(t => norm(t) !== norm(term)); selected(); void search(); } else add(term);
     } else if (b.dataset.kwDelete) void mutate(async () => { await api('/keywords/' + b.dataset.kwDelete, { method: 'DELETE' }); status('관심 키워드를 삭제했습니다'); });
+    else if (b.dataset.kwPool) { poolDays = Number(b.dataset.kwPool); void loadPool(); }
     else if (b.id === 'kwRun') void search();
     else if (b.id === 'kwMore') void search(true);
     else if (b.id === 'kwLogout') void signOut();
@@ -151,6 +183,11 @@
     else if (['kwFrom', 'kwTo'].includes(e.target.id)) $('kwPeriod').value = 'custom';
     else if (['kwOrder', 'kwMode'].includes(e.target.id)) void search();
   });
-  window.keywordUI = { refreshUser, entered: () => { selected(); if (!terms.length) status('검색할 키워드를 추가해 주세요'); } };
+  // 풀은 키워드 화면에 들어올 때 한 번만 부른다(다른 화면만 보는 사람에게 조회를 일으키지 않게)
+  window.keywordUI = { refreshUser, entered: () => {
+    selected();
+    if (!poolLoaded) { poolLoaded = true; void loadPool(); }
+    if (!terms.length) status('키워드를 고르거나 검색해 주세요');
+  } };
   selected(); void refreshUser();
 })();

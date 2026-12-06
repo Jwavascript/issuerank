@@ -41,6 +41,15 @@
 .kw-more { display: block; margin: 22px auto; padding: 8px 24px; border: 1px solid var(--line); border-radius: 8px; }
 .kw-page button:disabled { opacity: .5; cursor: wait; }
 .kw-page :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* keyword pool (O15 step A): pick from recent headline keywords instead of typing into an empty box */
+.kw-pool-title { margin: 0 0 10px; font-size: 16px; letter-spacing: -.02em; }
+.kw-pool { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+.kw-pool-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 100%; padding: 8px 12px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; text-align: left; overflow-wrap: anywhere; }
+.kw-pool-item[aria-pressed=true] { border-color: var(--ink); background: var(--surface); }
+.kw-pool-name { font-size: 14px; font-weight: 600; }
+.kw-pool-meta { color: var(--muted); font-size: 12px; }
+.kw-pool-status { min-height: 20px; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .kw-panel { padding: 14px; }
   .kw-page h1 { font-size: 23px; }
@@ -50,6 +59,8 @@
   .kw-event::before { left: -23px; top: 21px; }
   .kw-event time { position: static; display: block; width: auto; margin-bottom: 8px; }
   .kw-event h2 { font-size: 17px; }
+  .kw-pool { flex-direction: column; }
+  .kw-pool-item { width: 100%; }
   .kw-options input[type=date] { width: 143px; min-width: 0; font-size: 13px; }
   .header-inner .switch button { padding-left: 8px; padding-right: 8px; gap: 4px; font-size: 13px; }
   .header-inner .switch button svg { display: none; }

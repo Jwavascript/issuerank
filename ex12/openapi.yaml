@@ -839,6 +839,20 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TimelineResult' }
         '400': { description: 키워드·기간·커서·정렬 오류 }
+  /api/keyword-pool:
+    get:
+      operationId: listKeywordPool
+      summary: 최근 주요 뉴스에서 뽑은 키워드 목록(O15 A단계)
+      description: 날짜·섹션마다 랭킹 상위5개 이슈의 사건 주체 검색어를 묶어 랭킹에 오른 날수(수집일 기준) 순으로 돌려준다. 같은 이슈에 함께 쓰인 표기는 한 항목으로 합치고, 하루만 오른 키워드는 제외하며 최대60개. 일별 연관기사 수를 더하지 않고 최대값만 쓴다. 로그인 불필요·추가 뉴스/AI 호출 없음.
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [7, 30], default: 30 }, description: KST 오늘까지 집계할 날 수 }
+      responses:
+        '200':
+          description: Cache-Control no-store. 빈 결과도200이며 저장 범위·갱신 시각은 별도 칸.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KeywordPool' }
+        '400': { description: days가7·30이 아님 }
   /api/keywords:
     get:
       operationId: listKeywords
@@ -1059,6 +1073,34 @@ components:
         color: { type: integer, minimum: 0, maximum: 4 }
         alerts: { type: boolean }
         createdAt: { type: string, format: date-time }
+    KeywordPool:
+      type: object
+      required: [days, from, to, total, items, events, taggedEvents, firstDate, lastDate, updatedAt]
+      properties:
+        days: { type: integer, enum: [7, 30] }
+        from: { type: string, format: date }
+        to: { type: string, format: date, description: KST 오늘 }
+        total: { type: integer, description: 자르기 전이 아니라 돌려준 항목 수 }
+        events: { type: integer, description: 기간 안 랭킹 상위 이슈 수. 0이면 그 기간에 저장된 이슈가 없음 }
+        taggedEvents: { type: integer, description: 그중 검색어가 붙은 이슈 수. 0이면 아직 메우기 전 — 화면이 빈 이유를 구별하는 데 쓴다 }
+        firstDate: { type: [string, 'null'], format: date, description: 저장된 가장 이른 수집일 }
+        lastDate: { type: [string, 'null'], format: date }
+        updatedAt: { type: [string, 'null'], format: date-time, description: 마지막 성공 수집 시각 }
+        items:
+          type: array
+          maxItems: 60
+          items:
+            type: object
+            required: [name, variants, days, events, maxArticleCount, sections, firstDate, lastDate]
+            properties:
+              name: { type: string, maxLength: 40, description: 가장 많이 쓰인 표기 }
+              variants: { type: array, items: { type: string, maxLength: 40 }, description: 한 항목으로 합쳐진 표기들(많이 쓰인 순) }
+              days: { type: integer, minimum: 2, description: 상위 이슈에 나타난 서로 다른 날 수 }
+              events: { type: integer, minimum: 1 }
+              maxArticleCount: { type: integer, description: 가장 큰 연관기사 수(합계 아님) }
+              sections: { type: array, items: { type: string, enum: [pol, eco, soc, cul, wor, it] } }
+              firstDate: { type: string, format: date }
+              lastDate: { type: string, format: date }
     TimelineResult:
       type: object
       required: [items, nextCursor, total, relatedCount, firstDate, lastDate, updatedAt, failedCollections]

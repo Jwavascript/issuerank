@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../server/app';
 import { createBff } from '../server/bff';
 import { memoryStore } from '../server/sample';
-import { article, memoryKeywords, snapshot } from './helpers/keyword-fixture';
+import { article, memoryKeywords, poolIssue, poolSnapshot, poolTerms, snapshot } from './helpers/keyword-fixture';
 
 const endpoint = 'https://fcm.googleapis.com/fcm/send/fixture';
 function setup() {
@@ -17,6 +17,28 @@ describe('키워드 API·계정 분리', () => {
     const { call } = setup();
     expect((await call('/timeline?q=삼성전자', 'GET', undefined, null)).status).toBe(200);
     expect((await call('/timeline?q=a')).status).toBe(400);
+  });
+  // 키워드 풀(O15 A단계 · AC-17-3 · 검증표 줄5)
+  it('키워드 풀은 로그인 없이 열리고 기간은 7·30일만 받으며 개인 자료가 섞이지 않는다', async () => {
+    const { call, setPool } = setup();
+    setPool(poolSnapshot(
+      [poolIssue('a'), poolIssue('b', { date: '2026-10-06' })],
+      [...poolTerms('a', [['누리호'], ['발사']]), ...poolTerms('b', [['누리호'], ['점검']])],
+    ));
+    const res = await call('/keyword-pool', 'GET', undefined, null);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const body = await res.json();
+    expect(body).toMatchObject({ days: 30, from: '2026-09-08', to: '2026-10-07', total: 1, events: 2, taggedEvents: 2, updatedAt: '2026-10-07T06:30:00+09:00' });
+    expect(body.items[0]).toEqual({ name: '누리호', variants: ['누리호'], days: 2, events: 2, maxArticleCount: 3,
+      sections: ['eco'], firstDate: '2026-10-06', lastDate: '2026-10-07' });
+    expect(JSON.stringify(body)).not.toContain('baseline');
+    expect((await call('/keyword-pool?days=7', 'GET', undefined, null)).status).toBe(200);
+    for (const bad of ['days=1', 'days=90', 'days=abc', 'days=']) {
+      const rejected = await call('/keyword-pool?' + bad, 'GET', undefined, null);
+      expect(rejected.status).toBe(400);
+      expect((await rejected.json()).message).toContain('7일');
+    }
   });
   it('인증을 JSON 파싱·개인 저장소 접근보다 먼저 검사한다', async () => {
     const { call, store } = setup(); const spy = vi.spyOn(store, 'create');

@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, gte, lte, min, max, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte, min, max, sql } from 'drizzle-orm';
 import type { KeywordStore, SavedKeyword } from '../keyword-store';
 import { keywordNotification } from '../keyword-store';
+import type { PoolIssue } from '../keyword-pool';
+import { rankedIssues } from '../keyword-pool';
 import { dayShift, normalize } from '../timeline';
 import type { PushRow } from '../push-run';
 import type { Db } from './client';
-import { articles, collectRuns, issues, keywordDevices, pushSubscriptions, savedKeywords } from './schema';
+import { articles, collectRuns, issueTerms, issues, keywordDevices, pushSubscriptions, savedKeywords } from './schema';
 import { session, user } from './auth-schema';
 
 const saved = (row: typeof savedKeywords.$inferSelect): SavedKeyword => ({ ...row, createdAt: row.createdAt.toISOString(), enabledAt: row.enabledAt.toISOString() });
@@ -32,6 +34,20 @@ export function dbKeywordStore(db: Db): KeywordStore {
         issues: [...new Map([...rows.flatMap(r => r.issue ? [[r.issue.id, r.issue] as const] : []), ...candidates.map(i => [i.id, { id: i.id, title: i.title, summary: i.summary }] as const)]).values()],
         firstDate: date(first ?? null), lastDate: date(last ?? null), updatedAt: run?.at?.toISOString() ?? null,
         failedCollections: [...new Set([...statuses.values()].filter(r => r.status !== 'ok').map(r => r.date))] };
+    },
+    // 키워드 풀(O15 A단계): 기간의 이슈를 읽어 순위를 코드로 매긴 뒤(keyword-pool의 rankedIssues = D16) 상위 이슈의 terms만 가져온다.
+    // 전체 terms를 끌어오지 않으려고 두 번 조회한다. firstDate/lastDate는 저장 범위 표시용이라 기간과 무관하게 전체에서 구한다.
+    pool: async (from, to) => {
+      const rows = await db.select({ id: issues.id, date: issues.date, section: issues.section, articleCount: issues.articleCount,
+        importance: issues.importance, latestPublishedAt: issues.latestPublishedAt }).from(issues)
+        .where(and(gte(issues.date, from), lte(issues.date, to)));
+      const window: PoolIssue[] = rows.map(r => ({ ...r, latestPublishedAt: r.latestPublishedAt.toISOString() }));
+      const ids = rankedIssues(window).map(i => i.id);
+      const terms = ids.length ? await db.select({ issueId: issueTerms.issueId, groupNo: issueTerms.groupNo, pos: issueTerms.pos, term: issueTerms.term })
+        .from(issueTerms).where(inArray(issueTerms.issueId, ids)) : [];
+      const [range] = await db.select({ first: min(issues.date), last: max(issues.date) }).from(issues);
+      const [run] = await db.select({ at: max(collectRuns.finishedAt) }).from(collectRuns).where(eq(collectRuns.status, 'ok'));
+      return { issues: window, terms, firstDate: range?.first ?? null, lastDate: range?.last ?? null, updatedAt: run?.at?.toISOString() ?? null };
     },
     list: async userId => (await db.select().from(savedKeywords).where(eq(savedKeywords.userId, userId)).orderBy(asc(savedKeywords.color))).map(saved),
     create: async (userId, name, baseline) => db.transaction(async tx => {

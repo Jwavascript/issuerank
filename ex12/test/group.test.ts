@@ -408,7 +408,10 @@ describe('group (AC-02-1 · AC-02-2, D11 · D13)', () => {
     expect(issueIdOf(mem, 'pol', CAR().link)).toBe(id('soc', 1));
   });
 
-  const state = (mem: ReturnType<typeof memoryStore>) => ({ issues: mem.issues, links: mem.articles.map(a => [a.section, a.link, a.issueId]) });
+  // 이슈 · 링크가 같은지 보는 데 쓴다. terms(O15 A단계)는 응답마다 달라지는 값이라 여기서 빼고 ⑧에서 따로 본다
+  const state = (mem: ReturnType<typeof memoryStore>) => ({
+    issues: mem.issues.map(({ terms, ...rest }) => rest), links: mem.articles.map(a => [a.section, a.link, a.issueId]),
+  });
   // ⑥ 정상 응답을 고친 가짜
   const edit = (change: (o: ReturnType<typeof sixOutput>) => void) => (lines: string[]): AiReply<unknown> => {
     const o = sixOutput(lines);
@@ -597,5 +600,27 @@ describe('group (AC-02-1 · AC-02-2, D11 · D13)', () => {
     expect(candidatesOf(result, 'wor')[0]).toMatchObject({ id: issueOf(106), keyword: '트럼프 AND 경유' });
     expect(candidatesOf(result, 'eco').slice(0, 2).map(c => c.id)).toEqual([issueOf(22), issueOf(108)]);
     expect(candidatesOf(result, 'eco')[1].keyword).toBe('(국채금리 OR 장기금리 OR "국채 금리") AND 미국');
+  });
+  it('⑨ 사건 검색어 저장(O15 A단계 · AC-17-1): AI 묶음은 terms 그대로 · 규칙 경로 · AI 실패 · 빠진 기사는 빈 배열', async () => {
+    // AI 경로: 응답의 terms가 그 이슈 행에 그대로 실린다(표기 변형 2개도 순서대로)
+    const mem = memoryStore(DAY());
+    const result = await runAi(fakeNet(), mem, 0, sixAi().organize);
+    if (result.empty || result.ai.status !== 'ok') throw new Error('AI 경로 아님');
+    const termsOf = (section: SectionKey, n: number) => mem.issues.find(i => i.id === id(section, n))!.terms;
+    expect(termsOf('it', 1)).toEqual([['누리호'], ['우주']]);
+    expect(termsOf('soc', 1)).toEqual([['차량', '승용차'], ['훔친']]);
+    expect(termsOf('pol', 1)).toEqual([['제청'], ['대법관']]);
+    // 빠진 기사 17건은 ex07 규칙으로 단독 묶음 → AI가 고른 주체 · 행동이 아니므로 비어 있다
+    const aiIssues = [id('it', 1), id('soc', 1), id('pol', 1)];
+    expect(mem.issues.filter(i => !aiIssues.includes(i.id)).every(i => i.terms.length === 0)).toBe(true);
+
+    // 규칙 경로(--ai 0)와 AI 실패는 어떤 이슈에도 terms가 없다
+    const plain = memoryStore(DAY());
+    await group({ fetch: fakeNet().send, store: plain.store, key: KEY, search: 0, waitMs: 0 });
+    expect(plain.issues.every(i => i.terms.length === 0)).toBe(true);
+    const failed = memoryStore(DAY());
+    const refused = await runAi(fakeNet(), failed, 0, fakeAi(() => ({ refusal: true })).organize);
+    expect(refused.empty ? null : refused.ai.status).toBe('failed');
+    expect(failed.issues.every(i => i.terms.length === 0)).toBe(true);
   });
 });

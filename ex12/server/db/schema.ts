@@ -1,6 +1,6 @@
 // 테이블 6개(Drizzle). summary · articles.description · articles.issue_id · collect_runs.message · push_subscriptions.last_sent_on 말고 모두 NOT NULL. RLS는 켜기만 함(정책 없음):
 // 서버는 테이블 주인으로 접속해 영향 없고, Supabase Data API(anon 키)로는 못 읽음
-import { boolean, check, date, foreignKey, integer, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, integer, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { session, user } from './auth-schema';
 import type { SectionKey } from '../ranking';
@@ -88,4 +88,16 @@ export const keywordDevices = pgTable('keyword_devices', {
   sessionId: text('session_id').references(() => session.id, { onDelete: 'set null' }),
   morning: boolean('morning').notNull().default(true), seen: text('seen').array().notNull().default([]),
 }).enableRLS();
+// O15 A단계: 묶기가 사건마다 만드는 검색어(terms)를 버리지 않고 이슈에 붙여 둔다(키워드 풀의 재료).
+// group_no 0 = 사건의 주체 고유명사 · 1 = 핵심 행동, pos = 그 그룹 안 표기 순서(0이 대표). 추가 전용이며 이슈를 지우면 함께 지워진다
+export const issueTerms = pgTable('issue_terms', {
+  issueId: text('issue_id').notNull().references(() => issues.id, { onDelete: 'cascade' }),
+  groupNo: integer('group_no').notNull(),
+  pos: integer('pos').notNull(),
+  term: text('term').notNull(),
+}, t => [
+  primaryKey({ name: 'issue_terms_pk', columns: [t.issueId, t.groupNo, t.pos] }),
+  check('issue_terms_group_range', sql`${t.groupNo} BETWEEN 0 AND 1`),
+  check('issue_terms_pos_range', sql`${t.pos} BETWEEN 0 AND 2`),
+]).enableRLS();
 export * from './auth-schema';

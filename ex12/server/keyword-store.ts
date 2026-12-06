@@ -1,4 +1,5 @@
 import type { PushPayload } from './push-config';
+import type { PoolSnapshot } from './keyword-pool';
 import type { TimelineSnapshot } from './timeline';
 import { dayShift, kstDate, timelineEvents } from './timeline';
 
@@ -6,6 +7,7 @@ export type SavedKeyword = { id: string; name: string; color: number; alerts: bo
 export type KeywordDevice = { endpoint: string; morning: boolean; active: boolean };
 export type KeywordStore = {
   snapshot(from: string, to: string): Promise<TimelineSnapshot>;
+  pool(from: string, to: string): Promise<PoolSnapshot>; // 키워드 풀(O15 A단계): 기간의 이슈 + 상위 5개 이슈의 terms
   list(userId: string): Promise<SavedKeyword[]>;
   create(userId: string, name: string, baseline: string[]): Promise<SavedKeyword | 'duplicate' | 'full'>;
   update(userId: string, id: string, alerts: boolean, baseline: string[]): Promise<SavedKeyword | null>;

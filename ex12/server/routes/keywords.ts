@@ -5,6 +5,7 @@ import type { SessionEnv } from '../app';
 import type { KeywordStore } from '../keyword-store';
 import { keywordBaseline, publicKeyword } from '../keyword-store';
 import { buildTimeline, keywordName, parseTimeline } from '../timeline';
+import { buildPool, parsePool } from '../keyword-pool';
 import { BAD_REQUEST } from '../schemas';
 import { pushService } from '../push-config';
 
@@ -15,6 +16,17 @@ export function timelineRoute(store: KeywordStore) {
     const query = parseTimeline(new URL(c.req.url).searchParams);
     if (!query) return c.json({ message: '키워드 1~3개(각 2~40자)와 오늘까지 최대 90일의 기간을 입력해 주세요' }, 400);
     return c.json(buildTimeline(await store.snapshot(query.from, query.to), query));
+  });
+  return route;
+}
+// 키워드 풀(O15 A단계 · AC-17-3): 로그인 없이 열람. 개인 자료를 읽지 않는다
+export function keywordPoolRoute(store: KeywordStore) {
+  const route = new Hono();
+  route.get('/', async c => {
+    c.header('Cache-Control', 'no-store');
+    const query = parsePool(new URL(c.req.url).searchParams);
+    if (!query) return c.json({ message: '기간은 7일 또는 30일만 선택할 수 있습니다' }, 400);
+    return c.json(buildPool(await store.pool(query.from, query.to), query));
   });
   return route;
 }

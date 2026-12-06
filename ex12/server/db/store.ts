@@ -15,8 +15,9 @@ import { buildRanking, buildWidget, findCard, SECTIONS, type IssueRow } from '..
 import { kstToday } from '../sample';
 import type { Db } from './client';
 import { articles, bookmarks, collectRuns, folders, issues, pushSubscriptions } from './schema';
-import { keywordDevices } from './schema';
+import { issueTerms, keywordDevices } from './schema';
 import { prepareKeywordPush } from './keywords';
+import { termWrites } from '../keyword-pool';
 
 // DB 행 → 랭킹 후보 행(발행 시각은 ISO 문자열로)
 const toRow = (r: typeof issues.$inferSelect): IssueRow => ({ ...r, latestPublishedAt: r.latestPublishedAt.toISOString() });
@@ -229,6 +230,13 @@ export function groupStore(db: Db): GroupStore {
                 articleCount: sql`excluded.article_count`, importance: sql`excluded.importance`, latestPublishedAt: sql`excluded.latest_published_at`,
               },
             });
+        }
+        // 사건 검색어(O15 A단계 · AC-17-1): terms가 있는 이슈만 지우고 다시 넣어 재실행에 중복이 쌓이지 않게 한다.
+        // terms가 빈 이슈(규칙 경로 · AI 실패 · --ai 0)는 지우지도 넣지도 않는다 — 전에 받아 둔 검색어를 규칙 경로 재실행이 지우면 안 된다
+        const { replaceIds, values } = termWrites(rows);
+        if (replaceIds.length) {
+          await tx.delete(issueTerms).where(inArray(issueTerms.issueId, replaceIds));
+          await tx.insert(issueTerms).values(values);
         }
         const bound = links.filter(l => l.issueId !== null);
         if (links.length) {

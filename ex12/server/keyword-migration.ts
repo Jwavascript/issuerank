@@ -5,9 +5,13 @@ import { join } from 'node:path';
 export type MigrationEntry = { idx: number; when: number; tag: string };
 export type MigrationHistory = { hash: string; created_at: string | number };
 export function readKeywordMigration(folder = 'drizzle') {
-  const journal = JSON.parse(readFileSync(join(folder, 'meta/_journal.json'), 'utf8')) as { entries: MigrationEntry[] };
+  // 0008까지만 본다(O15에서 0009가 뒤에 생겼다). 이 가드의 기준선은 0000~0007이고 적용 대상은 0008 하나뿐이므로
+  // 뒤에 더 생긴 마이그레이션은 여기서 다루지 않는다. 0009가 이미 적용된 DB라면 migrationState가 이력 불일치로 거절한다(실패 쪽으로 닫힘)
+  const all = (JSON.parse(readFileSync(join(folder, 'meta/_journal.json'), 'utf8')) as { entries: MigrationEntry[] }).entries;
+  const at = all.findIndex(e => e.tag === '0008_keyword_timeline');
+  const journal = { entries: all.slice(0, at + 1) };
   const entry = journal.entries.at(-1);
-  if (journal.entries.length !== 9 || entry?.idx !== 8 || entry.tag !== '0008_keyword_timeline') throw new Error('MIGRATION_MANIFEST_INVALID');
+  if (at !== 8 || journal.entries.length !== 9 || entry?.idx !== 8) throw new Error('MIGRATION_MANIFEST_INVALID');
   const content = readFileSync(join(folder, entry.tag + '.sql'), 'utf8');
   const commands = content.split('--> statement-breakpoint').map(s => s.trim()).filter(Boolean);
   if (commands.length !== 8 || commands.some(s => !/^(?:CREATE|ALTER) TABLE "(?:saved_keywords|keyword_devices)"\s/.test(s))) throw new Error('MIGRATION_SQL_INVALID');

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api';
+import { generateMigration } from 'drizzle-kit/api';
 import { describe, expect, it } from 'vitest';
-import * as schema from '../server/db/schema';
 const read = (file: string) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 describe('관심 키워드 추가 마이그레이션', () => {
   it('기존 테이블은 유지하고 새 표2개·RLS·소유권FK만 추가한다', async () => {
@@ -15,8 +14,9 @@ describe('관심 키워드 추가 마이그레이션', () => {
     expect(after.tables['public.keyword_devices'].isRLSEnabled).toBe(true);
     expect(after.tables['public.saved_keywords'].isRLSEnabled).toBe(true);
   });
-  it('현재 Drizzle 스키마와0008 snapshot 사이에 빠진 변경이 없다', async () => {
+  // "현재 스키마와 최신 snapshot이 같다"는 최신이 0009가 돼서 terms-migration.test.ts로 옮겼다(O15 A단계).
+  it('0008 snapshot에는 뒤에 생긴 표가 들어 있지 않다(과거 기록을 소급 수정하지 않는다)', () => {
     const after = JSON.parse(read('drizzle/meta/0008_snapshot.json'));
-    expect(await generateMigration(after, generateDrizzleJson(schema, after.id))).toEqual([]);
+    expect(Object.keys(after.tables)).not.toContain('public.issue_terms');
   });
 });

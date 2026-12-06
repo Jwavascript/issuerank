@@ -1,0 +1,61 @@
+name: backfill-terms
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run = AI·쓰기0으로 남은 대상만 세기, days = 최근 날짜부터 그 날 수만큼 메우기(하루 = AI 1회)'
+        type: choice
+        options: [dry-run, days]
+        default: dry-run
+        required: true
+      days:
+        description: 'mode=days일 때 처리할 날 수(1~70). 처음에는 1로 토큰·비용을 재고 기록한다'
+        type: string
+        default: '1'
+        required: true
+concurrency:
+  group: daily
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ex12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ex12/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: 안전 출력으로 과거 검색어 메우기
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          MODE: ${{ inputs.mode }}
+          DAYS: ${{ inputs.days }}
+        run: |
+          set +e
+          if [ "$MODE" = "dry-run" ]; then args=(--dry-run); else args=(--days "$DAYS"); fi
+          node --import tsx tools/backfill-terms.ts "${args[@]}" > "$RUNNER_TEMP/terms-backfill.log" 2>&1
+          result=$?
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const text = fs.readFileSync(process.env.RUNNER_TEMP + '/terms-backfill.log', 'utf8');
+          const lines = text.trim().split(/\r?\n/);
+          const secrets = [process.env.DATABASE_URL, process.env.OPENAI_API_KEY].filter(Boolean);
+          if (!text.trim() || secrets.some(secret => text.includes(secret)) || lines.some(line => !/^TERMS_BACKFILL_[A-Z0-9_]+(?:=(?:true|false|[0-9]+))?$/.test(line))) {
+            console.error('TERMS_BACKFILL_OUTPUT_BLOCKED'); process.exit(2);
+          }
+          process.stdout.write(text);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '```\n' + text + '```\n');
+          NODE
+          safe=$?
+          if [ "$safe" -ne 0 ]; then exit "$safe"; fi
+          exit "$result"

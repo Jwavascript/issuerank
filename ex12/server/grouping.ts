@@ -13,8 +13,10 @@ export type AiReply<T> = { refusal: true } | { refusal: false; output: T | null 
 // 정리 함수: 입력 줄(`a000 [pol] 제목 | 설명문 앞 120자`) → 묶음 · 섹션 · 제외 · 검색어
 export type Organize = (lines: string[]) => Promise<AiReply<unknown>>;
 // 저장할 이슈 한 행. summary는 새 id면 null로 넣고, 있던 id면 그대로 둠
+// terms = AI가 만든 사건 검색어(그룹 2개 · 그룹마다 표기 1~3개). 규칙 경로는 빈 배열이고, 저장은 issue_terms(O15 A단계 · AC-17-1)
 export type GroupIssue = {
   id: string; date: string; section: SectionKey; title: string; url: string; articleCount: number; importance: number; latestPublishedAt: string;
+  terms: string[][];
 };
 
 // 저장소: DB 구현은 db/store.ts의 groupStore, 테스트는 메모리 구현
@@ -244,13 +246,14 @@ export function buildQuery(terms: string[][]): string | null {
 
 // 묶음 하나 + 섹션 · importance(규칙 경로 · 빠진 기사는 0) · 검색 요청어(query, null이면 검색 안 함)
 // · 후보 줄 검색어 칸(label) · 1쪽 검증에서 뺄 검색어 낱말(checkWords)
-type Draft = Bundle & { section: SectionKey; importance: number; query: string | null; label: string | null; checkWords: string[] };
+type Draft = Bundle & { section: SectionKey; importance: number; query: string | null; label: string | null; checkWords: string[]; terms: string[][] };
 // 규칙 묶음(ex07): 대표 낱말 2개 → `낱말1 AND 낱말2`, 칸은 `낱말1+낱말2`(2개 미만이면 검색 안 함)
 const ruleDraft = (section: SectionKey, b: Bundle, importance = 0): Draft => ({
   ...b, section, importance,
   query: b.keywords.length === 2 ? `${b.keywords[0]} AND ${b.keywords[1]}` : null,
   label: b.keywords.length === 2 ? b.keywords.join('+') : null,
   checkWords: b.keywords,
+  terms: [], // 규칙 경로의 대표 낱말은 AI가 고른 사건 주체 · 행동이 아니므로 키워드 풀에 넣지 않는다
 });
 // AI 묶음: 섹션 · importance = AI 값, 검색어 = terms를 조립한 것(칸도 같음), 검증에서 뺄 낱말 = terms의 말을 낱말 규칙으로 뽑은 것.
 // 빈 말만 있는 묶음이 있으면 ex07 대표 낱말
@@ -261,6 +264,7 @@ const aiDraft = (issue: AiIssue, members: GroupArticle[]): Draft => {
     ...toBundle(members), section: issue.section, importance: issue.importance,
     query, label: query,
     checkWords: issue.terms.flat().flatMap(words),
+    terms: issue.terms,
   };
 };
 
@@ -416,7 +420,7 @@ export async function group({ fetch, store, key, search, waitMs, organize = null
   const grouped = plans.flatMap(p => ('bundles' in p ? [p] : []));
   const issues = grouped.flatMap(p => p.bundles.map((b): GroupIssue => ({
     id: b.id, date, section: p.section, title: b.rep.title, url: b.rep.link,
-    articleCount: b.articleCount, importance: b.importance, latestPublishedAt: b.latestPublishedAt,
+    articleCount: b.articleCount, importance: b.importance, latestPublishedAt: b.latestPublishedAt, terms: b.terms,
   })));
   const issueOf = new Map(grouped.flatMap(p => p.bundles.flatMap(b => b.members.map(a => [a, b.id] as const))));
   const links = input.map(a => ({ section: a.section, link: a.link, issueId: issueOf.get(a) ?? null }));
