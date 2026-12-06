@@ -11,6 +11,10 @@
     <dimen name="widget_padding_horizontal">16dp</dimen>
     <dimen name="widget_padding_vertical">12dp</dimen>
 
+    <!-- 줄 앞 섹션 점(C20): 지름과 글까지의 사이. 점은 compound drawable이라 줄 높이(22sp)는 그대로다 -->
+    <dimen name="widget_dot">6dp</dimen>
+    <dimen name="widget_dot_gap">8dp</dimen>
+
     <!-- 제목 줄 · 실패 안내(widget.js titleFont · titleColor · lineLimit 1 — 끝 "…") -->
     <style name="IssueRankWidgetRow">
         <item name="android:layout_width">match_parent</item>
@@ -21,6 +25,7 @@
         <item name="android:textSize">13sp</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:drawablePadding">@dimen/widget_dot_gap</item>
     </style>
 
     <!-- 하단 updatedLabel(widget.js foot: regular 10 · muted) -->

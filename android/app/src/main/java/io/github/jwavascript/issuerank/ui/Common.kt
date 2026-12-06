@@ -158,8 +158,12 @@ fun ScoreBox(section: SectionKey, articleCount: Int, maxCount: Int, width: Dp, h
     val textArgb = c.text.toArgb()
     val bg = remember(sectionArgb, weight, underArgb) { Color(Contrast.scoreBackground(sectionArgb, weight, underArgb)) }
     val fg = remember(sectionArgb, textArgb, weight, underArgb) { Color(Contrast.scoreText(sectionArgb, textArgb, weight, underArgb)) }
+    // 글자 배율만큼 칸도 키운다(C18). 웹 .score는 CSS px이라 OS 글자 크기에 안 늘어나지만 앱 글자는 계획 5절대로 sp라 늘어난다 —
+    // 44dp 칸에 1.3배 "연관기사"(10sp → 13sp × 4자)가 들어가지 않아 기기 글꼴에 따라 "연관기"로 말없이 잘렸다(Clip).
+    // 글을 숨기는 대신 칸을 키워 웹과 같은 글자를 그대로 보인다. 1배보다 작은 배율에서는 웹 값(44 · 52 · 56dp)을 그대로 쓴다.
+    val boxScale = max(1f, LocalDensity.current.fontScale)
     Column(
-        modifier.size(width, height).clip(RoundedCornerShape(8.dp)).background(bg),
+        modifier.size(width * boxScale, height * boxScale).clip(RoundedCornerShape(8.dp)).background(bg),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

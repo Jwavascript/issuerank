@@ -18,6 +18,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 class WidgetColorsTest {
     private val res = "android/app/src/main/res"
 
+    /** 섹션 점을 만들 때 노리는 대비(기준 3.0 + 여유) — 까닭은 widgetSectionDots… KDoc */
+    private val dotMin = 3.2
+
     private fun colors(dir: String): Map<String, Int> {
         val list = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(TestFiles.repoFile("$res/$dir/colors.xml")).getElementsByTagName("color")
         return (0 until list.length).associate { i ->
@@ -90,11 +93,39 @@ class WidgetColorsTest {
             for (line in code) {
                 assertTrue("${f.name}: faint — $line", "faint" !in line)
                 assertTrue("${f.name}: 투명도 — $line", Regex("""alpha|opacity|#[0-9a-fA-F]{8}\b""").find(line) == null)
-                assertTrue("${f.name}: 색 직접 — $line", Regex("""#[0-9a-fA-F]{6}\b|setTextColor|setInt\(|Color\.""").find(line) == null)
+                // 막을 것 = 코드가 색 **값**을 정하는 것. `setColorStateList(id, "setTextColor", R.color.x)`는 색 **id**만 넘겨
+                // 런처가 values-night을 풀게 하므로 이 규칙을 어기는 게 아니라 지키는 길이다(C20) → 아래 줄이 따로 못 박는다.
+                assertTrue("${f.name}: 색 직접 — $line", Regex("""#[0-9a-fA-F]{6}\b|setTextColor\(|setInt\(|Color\.""").find(line) == null)
+                if ("setColorStateList" in line) {
+                    assertTrue("${f.name}: setColorStateList에 색 id가 아님 — $line", "R.color." in line)
+                }
             }
         }
         // 뼈대 막대(글자 아님 — 장식)만 line 토큰
         assertTrue("@color/line" in TestFiles.repoFile("$res/drawable/widget_preview_bar.xml").readText(Charsets.UTF_8))
+    }
+
+    /**
+     * 줄 앞 섹션 점(C20) = 섹션 색을 위젯 바탕 위에서 [dotMin] 이상이 되게 보정한 값.
+     * 점은 "어느 섹션인지"를 전하는 그림이라 기준이 [Contrast.GRAPHIC_MIN](3.0)인데, 3.000은 여유가 0이라
+     * 반올림 하나에 깨진다(C18 "여유 0이 곧 결함") → 3.2로 만들고 3.0 이상인지 본다.
+     * 값을 여기서 **다시 만들어** 대조하므로 웹 토큰이 바뀌면 이 시험이 알려 준다(손으로 맞춘 hex가 굳지 않음).
+     */
+    @Test
+    fun widgetSectionDots_areTheSectionColors_nudgedToStayVisibleOnTheWidget() {
+        for ((name, c) in modes) {
+            for (key in listOf("pol", "eco", "soc", "cul", "wor", "it")) {
+                val want = Contrast.reach(c.getValue("s_$key"), c.getValue("text"), c.getValue("surface"), dotMin)
+                val got = c.getValue("w_dot_$key")
+                assertEquals("$name w_dot_$key = Contrast.reach(s_$key, text, surface, $dotMin)", hex(want), hex(got))
+                val ratio = Contrast.ratio(got, c.getValue("surface"))
+                assertTrue("$name w_dot_$key 대비 ${fmt(ratio)} < ${Contrast.GRAPHIC_MIN}", ratio >= Contrast.GRAPHIC_MIN)
+            }
+        }
+        // 보정이 실제로 일어난 두 곳(나머지 10개는 섹션 색 그대로) — 보정이 사라지면 대비가 기준 아래로 내려간다
+        assertEquals("사회 밝게는 보정됨", "#c48139", hex(light.getValue("w_dot_soc")))
+        assertEquals("IT 어둡게는 보정됨", "#745cab", hex(dark.getValue("w_dot_it")))
+        assertTrue("보정 전 IT 어둡게는 기준 미달이었음", Contrast.ratio(dark.getValue("s_it"), dark.getValue("surface")) < Contrast.GRAPHIC_MIN)
     }
 
     @Test

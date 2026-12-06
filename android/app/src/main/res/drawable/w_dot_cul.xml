@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 위젯 줄 앞 섹션 점(C20) — 색은 @color라 런처가 values-night을 푼다(코드는 색을 정하지 않음). 크기 = compound drawable이 쓰는 intrinsic -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/w_dot_cul" />
+    <size
+        android:width="@dimen/widget_dot"
+        android:height="@dimen/widget_dot" />
+</shape>

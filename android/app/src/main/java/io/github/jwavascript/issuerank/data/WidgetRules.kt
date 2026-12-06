@@ -30,6 +30,12 @@ object WidgetRules {
     /** widget.js 95: 줄 밖 · 하단 누르기 = morePath(문자열 · /로 시작)일 때만, 아니면 / */
     fun morePath(widget: Widget): String = widget.morePath?.takeIf { it.startsWith("/") } ?: AppRoutes.HOME
 
+    /**
+     * 하단이 "지난 자료"라고 밝혀야 하는가(C20). 기준은 **보여 주는 날짜**이지 캐시로 그렸는지가 아니다 —
+     * 오늘 자료를 캐시에서 꺼내 그린 것은 오래된 게 아니므로 조용히 둔다.
+     */
+    fun isStale(widget: Widget, todayKst: String): Boolean = widget.date != todayKst
+
     /** widget.js 100: 실패 안내를 누르면 첫 화면 */
     const val FAIL_PATH = AppRoutes.HOME
 

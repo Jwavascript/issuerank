@@ -5,7 +5,11 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Parcel
+import android.text.Spanned
+import android.text.style.TypefaceSpan
 import android.view.View
+import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,6 +17,7 @@ import io.github.jwavascript.issuerank.DebugWidgetStates
 import io.github.jwavascript.issuerank.DebugWidgetStates.State
 import io.github.jwavascript.issuerank.R
 import io.github.jwavascript.issuerank.data.KstDate
+import io.github.jwavascript.issuerank.data.SectionKey
 import io.github.jwavascript.issuerank.data.WidgetRules
 import io.github.jwavascript.issuerank.ui.Contrast
 import io.github.jwavascript.issuerank.widget.WidgetRender.assertInside
@@ -53,8 +58,10 @@ class WidgetRemoteViewsTest {
         assertEquals("$at 줄 수", n, r.rows.size)
         assertEquals("$at 줄 수 = 식(항목 수까지)", minOf(WidgetRules.rows(heightDp.toDouble(), fontScale.toDouble()), widget.items.size), n)
         r.rows.forEachIndexed { i, tv ->
+            // 글자는 그대로(C20의 점 · 글꼴은 글자를 더하거나 빼지 않는다 — 숫자 · 섹션 이름 0은 그대로)
             assertEquals("$at 줄 ${i + 1} = 제목만(숫자 · 섹션 이름 0)", widget.items[i].title, tv.text.toString())
             assertEquals("$at 줄 ${i + 1} 13sp", WidgetRender.sp(r.context, 13f), tv.textSize, 0.5f)
+            assertDot("$at 줄 ${i + 1}", r, tv, widget.items[i].section)
             assertInside("$at 줄 ${i + 1}", r, tv)
         }
         assertEquals("$at 하단 10sp", WidgetRender.sp(r.context, 10f), r.foot.textSize, 0.5f)
@@ -62,9 +69,78 @@ class WidgetRemoteViewsTest {
         if (state != State.CACHE) assertTrue("$at 긴 제목 줄임", r.rows[0].layout.getEllipsisCount(0) > 0)
         assertEquals(at, View.GONE, r.fail.visibility)
         assertEquals(at, View.VISIBLE, r.foot.visibility)
-        assertEquals("$at 하단", widget.updatedLabel, r.foot.text.toString())
+        // 하단(C20): 보여 주는 날짜가 KST 오늘이면 updatedLabel 그대로, 아니면 "지난 자료 · "를 앞에 붙여 오래된 것을 말한다.
+        // State.CACHE가 어제 날짜라 이 갈래를 늘 지난다(DebugWidgetStates 35 — KstDate.addDays(today, -1)).
+        val stale = WidgetRules.isStale(widget, today)
+        assertEquals("$at 지난 자료 판정", state == State.CACHE, stale)
+        val wantFoot = if (stale) r.context.getString(R.string.widget_stale, widget.updatedLabel) else widget.updatedLabel
+        assertEquals("$at 하단", wantFoot, r.foot.text.toString())
+        assertTrue("$at 하단에 updatedLabel이 그대로 있음", widget.updatedLabel in r.foot.text.toString())
         assertInside("$at 하단", r, r.foot)
         assertTrue("$at 줄 · 하단 겹침", glyphBottom(r.rows.last()) <= glyphTop(r.foot))
+    }
+
+    /**
+     * 줄 앞 섹션 점(C20): 그려진 점의 **색**이 그 섹션의 `@color/w_dot_*`를 이 문맥(밝게/어둡게)에서 푼 값과 같은지 본다.
+     * 색까지 보는 까닭 = 점이 제대로 붙었는지뿐 아니라 **다크에서 values-night이 풀렸는지**도 이 한 번에 확인되기 때문.
+     * 섹션을 모르는 줄은 점이 없어야 한다(없는 섹션에 아무 색이나 찍히면 거짓말이 된다).
+     */
+    private fun assertDot(at: String, r: WidgetRender.Rendered, tv: TextView, section: SectionKey?) {
+        val dot = tv.compoundDrawablesRelative[0]
+        if (section == null) {
+            assertEquals("$at 섹션을 모르는 줄에 점이 붙음", null, dot)
+            return
+        }
+        assertTrue("$at 점 없음", dot is GradientDrawable)
+        val id = r.context.resources.getIdentifier("w_dot_${section.key}", "color", r.context.packageName)
+        assertTrue("$at @color/w_dot_${section.key} 없음", id != 0)
+        assertEquals("$at 점 색", r.context.getColor(id), (dot as GradientDrawable).color!!.defaultColor)
+        val size = r.context.resources.getDimensionPixelSize(R.dimen.widget_dot)
+        assertEquals("$at 점 지름", size, dot.intrinsicWidth)
+        assertEquals("$at 점 지름", size, dot.intrinsicHeight)
+    }
+
+    /**
+     * C20의 꾸밈이 **런처로 건너가도 살아남는지**. 시험이 `rv.apply`를 같은 프로세스에서 부르면 Parcel을 거치지 않아
+     * 실제 런처에서만 깨지는 함정을 놓칠 수 있다(제목의 Span은 ParcelableSpan이어야 하고, compound drawable은 id로 건너가야 함).
+     * 그래서 여기서는 일부러 Parcel에 썼다 다시 읽은 RemoteViews를 그린다.
+     */
+    @Test
+    fun sectionDotsAndTitleTypeface_surviveParceling() {
+        for (dark in listOf(false, true)) {
+            val view = DebugWidgetStates.view(State.OK30, today)!!
+            val ctx = WidgetRender.context(dark, 1f)
+            val rv = WidgetViews.forRows(ctx, 0, view, 4, 1.0)
+            val parcel = Parcel.obtain()
+            val back = try {
+                rv.writeToParcel(parcel, 0)
+                parcel.setDataPosition(0)
+                RemoteViews.CREATOR.createFromParcel(parcel)
+            } finally {
+                parcel.recycle()
+            }
+            val r = WidgetRender.place(ctx, back, 150)
+            val mode = if (dark) "어둡게" else "밝게"
+            assertEquals("$mode 줄 수", 4, r.rows.size)
+            r.rows.forEachIndexed { i, tv ->
+                assertDot("$mode(Parcel) 줄 ${i + 1}", r, tv, view.widget!!.items[i].section)
+            }
+            // 첫 줄은 " · "가 들어간 긴 제목(DebugWidgetStates TODAY 1번) → 첫 " · "부터 끝까지 글꼴이 갈린다
+            val title = view.widget!!.items[0].title
+            val at = title.indexOf(WidgetViews.ENUM_SEPARATOR)
+            assertTrue("붙임표가 있는 제목이어야 이 시험이 뜻이 있음", at > 0)
+            val text = r.rows[0].text
+            assertTrue("$mode 제목이 Spanned로 건너오지 않음", text is Spanned)
+            val spans = (text as Spanned).getSpans(0, text.length, TypefaceSpan::class.java)
+            assertEquals("$mode 글꼴 꾸밈 수", 1, spans.size)
+            assertEquals("$mode 글꼴이 갈리는 자리", at, text.getSpanStart(spans[0]))
+            assertEquals("$mode 글꼴 꾸밈 끝", text.length, text.getSpanEnd(spans[0]))
+            assertEquals("$mode 뒤쪽 글꼴", "sans-serif", spans[0].family)
+            // 두 번째 줄은 " · "가 없는 제목 → 아무것도 하지 않는다
+            assertTrue("붙임표 없는 제목이어야 함", WidgetViews.ENUM_SEPARATOR !in view.widget!!.items[1].title)
+            val plain = r.rows[1].text
+            assertEquals("$mode 붙임표 없는 제목에 꾸밈", 0, (plain as? Spanned)?.getSpans(0, plain.length, TypefaceSpan::class.java)?.size ?: 0)
+        }
     }
 
     @Test
@@ -114,7 +190,7 @@ class WidgetRemoteViewsTest {
         val plain = WidgetRender.place(ctx, WidgetViews.forWidget(ctx, 0, view, 1.0, WidgetSizes.DEFAULT_HEIGHT_DP), 300)
         assertEquals(1, plain.rows.size)
         // 위젯 틀(런처가 쓰는 AppWidgetHostView): 놓인 높이로 고름 → 줄 수 = 식
-        for (h in heights + listOf(87, 88, 263, 264)) {
+        for (h in heights + listOf(86, 87, 88, 262, 263, 264)) {
             var rows = -1
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 val host = AppWidgetHostView(ctx)
@@ -124,7 +200,19 @@ class WidgetRemoteViewsTest {
                 WidgetRender.layout(host, ctx, WidgetRender.WIDTH_DP, h)
                 rows = WidgetViews.ROW_IDS.count { host.findViewById<TextView>(it)?.visibility == View.VISIBLE }
             }
-            assertEquals("위젯 틀 h=$h", WidgetSizes.visibleRows(h.toDouble(), 1.0, 30), rows)
+            // 틀(AppWidgetHostView · RemoteViews(Map))은 지금 크기를 **정수 dp로 반올림해** 묶음을 고르고 1dp 안짝은 들어가는 것으로 본다.
+            // 그래서 h = 묶음 경계 − 1(87 · 263)에서는 식보다 한 줄 많은 묶음을 고를 수 있다(기기 2026-11-04: h=87 → 2줄).
+            // 그 밖의 높이에서는 두 값이 같아 이 단정은 한 값으로 좁혀진다. 앱 쪽 대안(묶음 키를 1dp 올림)은 코디네이터 승인이 필요 — 보고서 참고.
+            // 86 · 262는 허용 오차를 **아래로 못 박으려고** 넣었다(C17 보강): 두 값이 모두 1 · 9라 한 값으로 좁혀지므로,
+            // 틀이 1dp보다 너그러우면(2dp) 여기서 깨진다. 틀 규칙은 AOSP 안이라 소스로 못 보고 이렇게 재는 수밖에 없다.
+            val exact = WidgetSizes.visibleRows(h.toDouble(), 1.0, 30)
+            val withTolerance = WidgetSizes.visibleRows((h + HOST_FIT_TOLERANCE_DP).toDouble(), 1.0, 30)
+            assertTrue("위젯 틀 h=$h 줄 $rows(식 $exact · 1dp 안짝 $withTolerance)", rows == exact || rows == withTolerance)
         }
+    }
+
+    private companion object {
+        /** 위젯 틀이 묶음을 고를 때 봐 주는 dp(AOSP RemoteViews가 dp를 반올림해 견줌 — 기기에서 h=87이 88 묶음을 고름) */
+        const val HOST_FIT_TOLERANCE_DP = 1
     }
 }

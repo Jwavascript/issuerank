@@ -80,7 +80,9 @@ class BookmarkFlowTest {
         assertEquals(sixteen, folder.name)
         assertEquals(listOf(pol.id to folder.id), appBookmarks().map { it.id to it.folderId })
         // "북마크 보기" = 그 폴더 칩으로 북마크 화면
-        compose.onNodeWithTag(TestTags.TOAST_ACTION, useUnmergedTree = true).assertTextEquals(s[Str.TOAST_VIEW_BOOKMARKS]).performClick()
+        // 글 확인은 **펼치지 않은 나무로 하면 안 됨**: toast-action은 press()의 clickable(= mergeDescendants) 칸이고 글은 그 자식 Text다
+        // (App.kt ToastPill 227~229). 펼친 나무에서는 이 칸 자체에 Text가 없어 assertTextEquals가 늘 실패한다. 누르기만 할 때는 어느 쪽이든 됨.
+        compose.onNodeWithTag(TestTags.TOAST_ACTION).assertTextEquals(s[Str.TOAST_VIEW_BOOKMARKS]).performClick()
         compose.waitForTag(TestTags.VIEW_BOOKMARKS)
         assertEquals(View.BOOKMARKS, vm.state.value.view)
         compose.onNodeWithTag(TestTags.folderChip(folder.id)).assertIsSelected()
@@ -94,7 +96,7 @@ class BookmarkFlowTest {
         compose.waitForText(s[Str.TOAST_UNSAVED])
         compose.waitForTag(TestTags.BM_EMPTY)
         assertTrue(appBookmarks().isEmpty())
-        compose.onNodeWithTag(TestTags.TOAST_ACTION, useUnmergedTree = true).assertTextEquals(s[Str.TOAST_UNDO]).performClick()
+        compose.onNodeWithTag(TestTags.TOAST_ACTION).assertTextEquals(s[Str.TOAST_UNDO]).performClick() // 위와 같은 까닭으로 합친 나무
         compose.waitForTag(TestTags.card(pol.id))
         assertEquals(listOf(pol.id to folder.id), appBookmarks().map { it.id to it.folderId })
     }

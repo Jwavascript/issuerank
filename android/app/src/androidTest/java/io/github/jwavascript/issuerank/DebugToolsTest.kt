@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.jwavascript.issuerank.DebugWidgetStates.State
@@ -64,16 +65,28 @@ class DebugToolsTest {
     /** 미리보기 틀 안의 위젯(그려지고 [ready]가 맞을 때까지) */
     private fun preview(s: ActivityScenario<DebugToolsActivity>, ready: (WidgetRender.Rendered) -> Boolean = { true }): WidgetRender.Rendered {
         val until = SystemClock.uptimeMillis() + LOAD_TIMEOUT_MS
+        var last = "틀 없음" // 못 찾았을 때 무엇이 그려져 있었는지(기다린 조건이 안 맞은 것과 아예 안 그려진 것을 가름)
         while (SystemClock.uptimeMillis() < until) {
+            // **Compose 시험 규칙이 그림 시계를 쥐고 있다**(MainTestClock). 재구성 · 다시 그리기는 Compose 시험 API를 부를 때만 돈다 —
+            // `SystemClock.sleep`만으로 기다리면 메인 루퍼는 돌아도 밀린 재구성이 적용되지 않아, 받아 온 live 결과(또는 실패)가
+            // 화면에 **영영** 안 나타난다. 고정 상태(ok30 …)는 첫 구성에 이미 들어 있어 이 함정에 안 걸린다(그 시험들은 늘 통과했다).
+            compose.waitForIdle()
             var out: WidgetRender.Rendered? = null
             s.onActivity { act ->
                 val root = act.findViewById<FrameLayout>(R.id.debug_widget_frame)?.getChildAt(0)
-                if (root != null && root.isLaidOut) WidgetRender.Rendered(root.context, root).takeIf(ready)?.let { out = it }
+                if (root != null) {
+                    last = "놓임=${root.isLaidOut}"
+                    if (root.isLaidOut) {
+                        val r = WidgetRender.Rendered(root.context, root)
+                        last = "줄 ${r.rows.size} · 실패 안내 보임=${r.fail.visibility == View.VISIBLE}"
+                        r.takeIf(ready)?.let { out = it }
+                    }
+                }
             }
             out?.let { return it }
             SystemClock.sleep(100)
         }
-        throw AssertionError("미리보기가 그려지지 않음")
+        throw AssertionError("미리보기가 기다린 모습이 되지 않음(마지막: $last)")
     }
 
     @Test
@@ -165,7 +178,9 @@ class DebugToolsTest {
             assertNull(store.cache.read()) // 미리보기는 위젯 캐시 · 다음 시각을 쓰지 않음
             assertNull(store.schedule.nextAt())
             FakeServer.down()
-            compose.onNodeWithText(context.getString(R.string.debug_live_again)).performClick()
+            // 먼저 굴려서 보이게 할 것: debug 도구는 세로로 긴 한 칸(verticalScroll)이고 "다시 받기"는 글자 배율 칸 아래라
+            // 좁거나 낮은 화면에서는 창 밖이다. 창 밖 노드에 performClick을 하면 예외 없이 아무 일도 안 난다.
+            compose.onNodeWithText(context.getString(R.string.debug_live_again)).performScrollTo().performClick()
             val failed = preview(s) { it.fail.visibility == View.VISIBLE }
             assertEquals("불러오지 못했습니다", failed.fail.text.toString())
             compose.onNodeWithTag(DebugTags.LIVE).assertTextContains("NETWORK", substring = true)

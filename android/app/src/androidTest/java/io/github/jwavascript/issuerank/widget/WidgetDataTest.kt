@@ -78,14 +78,24 @@ class WidgetDataTest {
         assertTrue(down.fromCache)
         assertEquals(first.widget, down.widget)
         assertEquals(cachedText, store.cache.read())
-        assertEquals(2, widgetRequests().size)
-        assertTrue(widgetRequests()[1].isNull("status")) // 응답 없이 끊김
+        // down = 가짜 서버가 /api 요청을 받아 적고 **응답 없이 TCP를 끊음**(server.mts 155 `req.socket.resetAndDestroy()`).
+        // 끊긴 GET은 HttpURLConnection이 스스로 몇 번 더 보낸다 → 서버 기록은 1보다 많을 수 있다(앱이 더 부른 것이 아님:
+        // WidgetRefresh.update는 fetch()를 한 번만 부르고 IssueRankApi.call도 transport.execute를 한 번만 부름 —
+        // "한 번만 부름"은 JVM WidgetRefreshTest가 가짜 fetch로 셈). 여기서 지킬 것 = 이번 update()로 **서버가 답한 요청이 0**.
+        val downTries = widgetRequests().drop(1)
+        assertTrue("down 시도 0", downTries.isNotEmpty())
+        assertTrue("down 시도에 응답이 있음: ${downTries.map { it.opt("status") }}", downTries.all { it.isNull("status") })
+        assertEquals("서버가 답한 /api/widget", 1, widgetRequests().count { !it.isNull("status") })
+        // 상한 5의 근거(실측): 폰 SM-S916N Android 16 = **2회**, 태블릿 SM-T875N Android 13 = **3회**(11-04 1차 자료).
+        // 플랫폼마다 다르므로 정확 개수로 단정할 수 없다. 5는 "앱이 새로 다시 부르는 길이 생겼는지"만 잡는 여유 있는 울타리다.
+        assertTrue("down 시도 ${downTries.size}개 — 앱이 다시 부르는 길이 생겼는지 볼 것", downTries.size <= 5)
         // 4) 캐시 없음 + down = 실패 안내
         store.cache.clear()
         store.schedule.setNextAt(0)
         val failed = refresh.update()
         assertTrue(failed.failed)
         assertNull(store.cache.read())
+        assertEquals("서버가 답한 /api/widget", 1, widgetRequests().count { !it.isNull("status") }) // 처음 한 번뿐
         val r = WidgetRender.render(failed, 117)
         assertEquals("불러오지 못했습니다", r.fail.text.toString())
         assertEquals(0, r.rows.size)

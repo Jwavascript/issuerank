@@ -5,4 +5,7 @@
     <string name="date_pick_ok">확인</string>
     <!-- 위젯 고르기 창의 위젯 설명(appwidget-provider description · Android 12+ — 계획 4절, 웹 파일에 없는 글 C9) -->
     <string name="widget_description">어제 가장 많이 보도된 이슈 헤드라인</string>
+
+    <!-- 위젯 하단: 보여 주는 날짜가 KST 오늘이 아닐 때만(C20). 평소에는 updatedLabel 그대로 · muted -->
+    <string name="widget_stale">지난 자료 · %1$s</string>
 </resources>

@@ -1,10 +1,11 @@
 package io.github.jwavascript.issuerank.widget
 
+import io.github.jwavascript.issuerank.data.SectionKey
 import io.github.jwavascript.issuerank.data.WidgetRules
 import io.github.jwavascript.issuerank.data.WidgetView
 
-/** 누르기 대상 하나: 칸(줄 0~9 · [WidgetTargets.MORE] · [WidgetTargets.FAIL]) → 앱 경로(줄이면 그 제목도) */
-data class WidgetTarget(val slot: Int, val path: String, val title: String? = null)
+/** 누르기 대상 하나: 칸(줄 0~9 · [WidgetTargets.MORE] · [WidgetTargets.FAIL]) → 앱 경로(줄이면 그 제목 · 섹션도) */
+data class WidgetTarget(val slot: Int, val path: String, val title: String? = null, val section: SectionKey? = null)
 
 /**
  * 위젯 누르기 대상(순수 — JVM 시험, 그리기는 WidgetViews.forRows가 이것대로): 보일 줄(식 · 항목 수 안)마다 그 줄 제목 · path(`/?issue=<id>`) ·
@@ -18,7 +19,7 @@ object WidgetTargets {
 
     fun of(view: WidgetView, rows: Int): List<WidgetTarget> {
         val widget = view.widget ?: return listOf(WidgetTarget(FAIL, WidgetRules.FAIL_PATH))
-        return widget.items.take(minOf(rows, WidgetRules.MAX_ROWS)).mapIndexed { i, item -> WidgetTarget(i, item.path, item.title) } +
+        return widget.items.take(minOf(rows, WidgetRules.MAX_ROWS)).mapIndexed { i, item -> WidgetTarget(i, item.path, item.title, item.section) } +
             WidgetTarget(MORE, WidgetRules.morePath(widget))
     }
 

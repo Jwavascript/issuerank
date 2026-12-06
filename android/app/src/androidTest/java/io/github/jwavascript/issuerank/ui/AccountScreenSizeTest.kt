@@ -51,10 +51,13 @@ class AccountScreenSizeTest {
 
     private val frame = "size-frame"
 
+    /** 이 시험들의 ForcedSize 폭(dp) — 48dp를 px로 바꿀 때 쓰는 그 화면 density를 구하는 데 씀(assertTouchTargetsIn) */
+    private val phoneW = 360
+
     private fun phone(content: @Composable () -> Unit) {
         compose.setContent {
             DeviceConfigurationOverride(
-                DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 800.dp)) then
+                DeviceConfigurationOverride.ForcedSize(DpSize(phoneW.dp, 800.dp)) then
                     DeviceConfigurationOverride.DarkMode(true) then
                     DeviceConfigurationOverride.FontScale(1.3f),
             ) {
@@ -75,10 +78,11 @@ class AccountScreenSizeTest {
         }
         compose.waitForTag(TestTags.AUTH_DIALOG)
         compose.assertNoHorizontalOverflowIn("로그인 창", frame)
-        compose.assertTouchTargetsIn("로그인 창", frame)
+        compose.assertTouchTargetsIn("로그인 창", frame, phoneW)
         // 어둡게에서도 창 바탕 = 흰색(위 여백 칸)
         val bitmap = compose.onNodeWithTag(TestTags.AUTH_DIALOG).captureToImage().asAndroidBitmap()
-        val inset = with(compose.density) { 12.dp.toPx() }.toInt()
+        // 12dp → px도 이 화면의 density로(그림은 ForcedSize가 갈아 끼운 density의 px). 360 × 800이 기기 창에 들어가면 기기 density와 같지만, 안 들어가면 달라진다.
+        val inset = (12f * compose.onNodeWithTag(frame, useUnmergedTree = true).fetchSemanticsNode().forcedDensity(phoneW)).toInt()
         assertEquals(0xFFFFFFFF.toInt(), bitmap.getPixel(bitmap.width / 2, inset))
     }
 
@@ -95,7 +99,7 @@ class AccountScreenSizeTest {
         phone { FolderPickerContent(FolderPicker("${server.today}-pol-21", name = "가나다라마바사아자차카타파하가나"), folders, PreviewActions) }
         compose.waitForTag(TestTags.FOLDER_PICKER)
         compose.assertNoHorizontalOverflowIn("폴더 고르기", frame)
-        compose.assertTouchTargetsIn("폴더 고르기", frame)
+        compose.assertTouchTargetsIn("폴더 고르기", frame, phoneW)
     }
 
     @Test
@@ -103,7 +107,7 @@ class AccountScreenSizeTest {
         phone { FolderDeleteContent(FolderDelete(Folder("f2", "부동산·금리 그리고 전세 대출", 3)), PreviewActions) }
         compose.waitForTag(TestTags.FOLDER_DELETE_DIALOG)
         compose.assertNoHorizontalOverflowIn("폴더 삭제 확인", frame)
-        compose.assertTouchTargetsIn("폴더 삭제 확인", frame)
+        compose.assertTouchTargetsIn("폴더 삭제 확인", frame, phoneW)
     }
 
     @Test
@@ -121,7 +125,7 @@ class AccountScreenSizeTest {
         compose.runOnUiThread { vm.start("/#bookmarks") }
         compose.setContent {
             DeviceConfigurationOverride(
-                DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 800.dp)) then
+                DeviceConfigurationOverride.ForcedSize(DpSize(phoneW.dp, 800.dp)) then
                     DeviceConfigurationOverride.DarkMode(true) then
                     DeviceConfigurationOverride.FontScale(1.3f),
             ) { IssueRankApp(vm) }
@@ -129,10 +133,10 @@ class AccountScreenSizeTest {
         compose.waitForTag(TestTags.BM_SUB)
         compose.waitForTag(TestTags.BM_USER) // 640 이하 = 북마크 화면 로그아웃
         compose.assertNoHorizontalOverflowIn("북마크 화면", TestTags.APP)
-        compose.assertTouchTargetsIn("북마크 화면", TestTags.APP)
+        compose.assertTouchTargetsIn("북마크 화면", TestTags.APP, phoneW)
         compose.onNodeWithTag(TestTags.folderChip(long)).performClick()
         compose.waitForTag(TestTags.FOLDER_DELETE)
         compose.assertNoHorizontalOverflowIn("북마크 화면 폴더 칩", TestTags.APP)
-        compose.assertTouchTargetsIn("북마크 화면 폴더 칩", TestTags.APP)
+        compose.assertTouchTargetsIn("북마크 화면 폴더 칩", TestTags.APP, phoneW)
     }
 }

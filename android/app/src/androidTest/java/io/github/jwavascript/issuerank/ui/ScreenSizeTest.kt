@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -23,6 +24,7 @@ import io.github.jwavascript.issuerank.AppGraph
 import io.github.jwavascript.issuerank.MainViewModel
 import io.github.jwavascript.issuerank.data.AppRoutes
 import io.github.jwavascript.issuerank.data.SectionKey
+import io.github.jwavascript.issuerank.data.Str
 import io.github.jwavascript.issuerank.data.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -44,7 +46,13 @@ class ScreenSizeTest {
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
+    private val s get() = server.strings
+
+    /** 마지막 [show]의 ForcedSize 폭(dp) — 48dp를 px로 바꿀 때 쓰는 그 화면 density를 구하는 데 씀([forcedDensity]) */
+    private var forcedWidthDp = 0
+
     private fun show(width: Int, height: Int, dark: Boolean, fontScale: Float, path: String = AppRoutes.HOME): MainViewModel {
+        forcedWidthDp = width
         val graph = AppGraph.get(compose.activity)
         val vm = MainViewModel(SavedStateHandle(), graph.api, graph.clock)
         compose.runOnUiThread { vm.start(path) }
@@ -69,7 +77,8 @@ class ScreenSizeTest {
             val b = n.boundsInRoot
             if (b.width <= 0f) continue
             if (b.left < box.left - px || b.right > box.right + px) bad += "${n.tag() ?: n.id} $b"
-            if (n.textLayout()?.didOverflowWidth == true) bad += "글 넘침 ${n.tag() ?: n.id}"
+            // 글 넘침 판정은 textWidthOverflow(AccountTestSupport) — didOverflowWidth는 Compose 1.12.1에서 "남는 여백"을 재는 식이라 못 씀
+            n.textWidthOverflow()?.let { bad += "글 넘침 ${n.tag() ?: n.id} — $it" }
         }
         assertEquals(where, emptyList<String>(), bad)
     }
@@ -77,9 +86,11 @@ class ScreenSizeTest {
     /**
      * 화면(APP) 안 누를 곳(OnClick): 누름 칸(touchBounds — 작으면 Compose가 48dp로 넓힘) 48dp 이상, 그리고 넓힌 칸이 이웃 누를 곳의
      * 보이는 칸을 덮지 않음(= 48dp가 실제로 그 단추 몫). 화면 끝에 잘린 것 · 머리 밑에 붙은 섹션 탭 아래 가린 것 · 타일 · 블록 라벨(데이터 크기)은 뺌.
+     * 48dp → px은 **이 화면의 density**([forcedDensity])로 바꾼다 — `compose.density`(기기 density)를 쓰면 ForcedSize가 density를 갈아 끼워 단위가 안 맞는다.
      */
     private fun assertTouchTargets(where: String) {
-        val min = with(compose.density) { 48.dp.toPx() } - 1f
+        val d = node(TestTags.APP).forcedDensity(forcedWidthDp)
+        val min = 48f * d - 1f
         val tabs = compose.onAllNodesWithTag(TestTags.SECTION_TABS, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()?.boundsInRoot
         val nodes = node(TestTags.APP).descendantsAndSelf()
             .filter { SemanticsActions.OnClick in it.config }
@@ -87,8 +98,8 @@ class ScreenSizeTest {
             .filter { n -> n.boundsInRoot.let { it.width >= n.size.width - 1f && it.height >= n.size.height - 1f && it.width > 0f } } // 잘리지 않음
             .filter { n -> tabs == null || n.tag()?.startsWith("section-tab:") == true || !n.boundsInRoot.overlaps(tabs) }
         val small = nodes.filter { it.touchBoundsInRoot.width < min || it.touchBoundsInRoot.height < min }
-            .map { "${it.tag() ?: it.id} ${it.touchBoundsInRoot}" }
-        assertEquals("$where 48dp 미만", emptyList<String>(), small)
+            .map { "${it.tag() ?: it.id} ${it.touchBoundsInRoot.dpText(d)}" }
+        assertEquals("$where 48dp 미만(density $d)", emptyList<String>(), small)
         val crowded = mutableListOf<String>()
         for (n in nodes.filter { it.boundsInRoot.width < min || it.boundsInRoot.height < min }) {
             for (m in nodes) {
@@ -105,13 +116,35 @@ class ScreenSizeTest {
         show(360, 800, dark = true, fontScale = 1.3f)
         compose.waitForTiles(30)
         // 640 이하 = 섹션 블록 세로 쌓기(폭 전체 · 위에서 아래로)
-        val boxes = SectionKey.entries.map { node(TestTags.mapBox(it)).boundsInRoot }
-        assertTrue(boxes.zipWithNext().all { (a, b) -> b.top > a.top && b.left == a.left && b.width == a.width })
+        // boundsInRoot는 조상 clip(세로 스크롤 칸)에 맞춰 잘려서(localBoundingBoxOf clipBounds 기본값 true)
+        // 화면 밖 블록이 Rect.Zero로 온다 → 쌓기는 잘리지 않는 positionInRoot · size로 잰다.
+        val boxes = SectionKey.entries.map { key -> node(TestTags.mapBox(key)).let { Triple(it.positionInRoot.x, it.positionInRoot.y, it.size.width) } }
+        assertTrue(
+            "이슈맵 세로 쌓기(x, y, 폭): $boxes",
+            boxes.zipWithNext().all { (a, b) -> b.second > a.second && b.first == a.first && b.third == a.third },
+        )
         assertNoHorizontalOverflow("이슈맵")
         assertTouchTargets("이슈맵")
         // 어둡게 = 웹 dark bg 토큰(#121211)
         val pixel = compose.onNodeWithTag(TestTags.HEADER).captureToImage().asAndroidBitmap().getPixel(2, 2)
         assertEquals(0xFF121211.toInt(), pixel)
+    }
+
+    /**
+     * C18 회귀: 점수 칸 "연관기사"(10sp)가 글자 배율이 커져도 잘리지 않는다 — 칸(44dp)이 배율만큼 커지므로.
+     * 2.0배로 재는 까닭: 1.3배에서 잘리는지는 기기 글꼴 자폭에 걸려(태블릿 SM-T875N은 잘리고 폰 SM-S916N은 안 잘림) 기기마다 달라진다.
+     * 2.0배면 어떤 글꼴이든 4자 × 20sp = 80dp > 44dp라 고치기 전에는 반드시 깨진다. 넘침은 이 라벨 노드만 본다(다른 칸은 위 시험들이 봄).
+     */
+    @Test
+    fun scoreLabel_isNotClipped_atDoubleFontScale() {
+        show(360, 800, dark = false, fontScale = 2f, path = AppRoutes.LIST)
+        val ranking = FakeServer.ranking()
+        compose.waitForTag(TestTags.card(ranking.issuesOf(SectionKey.POL).first().id))
+        val labels = compose.onAllNodesWithText(s[Str.RELATED_ARTICLES], useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("'연관기사' 노드가 없음 — 라벨이 사라졌는지 확인", labels.isNotEmpty())
+        assertEquals("연관기사 잘림", emptyList<String>(), labels.mapNotNull { it.textWidthOverflow() })
+        // 칸이 2배가 되는 가장 험한 배율이라, 라벨이 안 잘리는 대신 다른 것을 밀어내지 않았는지도 본다.
+        assertNoHorizontalOverflow("목록 2.0배")
     }
 
     @Test
@@ -161,8 +194,9 @@ class ScreenSizeTest {
     private fun assertWide(width: Int, height: Int) {
         show(width, height, dark = false, fontScale = 1f)
         compose.waitForTiles(30)
-        val boxes = SectionKey.entries.map { node(TestTags.mapBox(it)).boundsInRoot }
-        assertTrue("$width: 블록이 나란히(쌓지 않음)", boxes.map { it.left }.distinct().size > 1)
+        // 쌓기 판정과 같은 이유로 잘리지 않는 positionInRoot를 씀(boundsInRoot는 스크롤 칸에 잘림)
+        val lefts = SectionKey.entries.map { node(TestTags.mapBox(it)).positionInRoot.x }
+        assertTrue("$width: 블록이 나란히(쌓지 않음) — $lefts", lefts.distinct().size > 1)
         assertNoHorizontalOverflow("태블릿 $width")
         assertTouchTargets("태블릿 $width")
     }
