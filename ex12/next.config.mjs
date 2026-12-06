@@ -25,6 +25,8 @@ const nextConfig = {
   // 카드 PNG 함수에만 글꼴 2개(D28). 캡션 · /api/[...path] 함수에는 넣지 않음
   // Turbopack 빌드는 키를 진입점 이름(app/api/card/route)에 "포함" 일치로 맞춤 → '/api/card'는 '/api/card/caption/route'에도 걸려 '/api/card/route'로 씀
   outputFileTracingIncludes: { '/api/card/route': ['./assets/fonts/*'] },
+  // next upgrade --agent=security가 요구한 설정(2026-12-06, 16.4.1 → 16.5.0): 보안 권고 업그레이드를 에이전트가 수행했음을 표시
+  experimental: { agentUpgrade: 'security' },
 };
 
 export default nextConfig;
