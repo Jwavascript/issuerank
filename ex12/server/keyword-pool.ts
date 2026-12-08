@@ -132,20 +132,35 @@ export function poolItems(issues: PoolIssue[], terms: PoolTerm[]): PoolItem[] {
     for (const key of all) parent.set(key, parent.get(key) ?? key);
     for (let i = 0; i < all.length; i++)
       for (let j = i + 1; j < all.length; j++) if (shortForm(all[i], all[j])) union(all[i], all[j]);
-    // 1글자 한자 약칭은 글자 관계가 없어, 그 이슈의 주체 표기 중 한자 아닌 것이 **딱 하나**일 때만 그것과 합친다.
-    // 여럿이면 무엇의 약칭인지 알 수 없으니 합치지 않고(→ `닛케이=일본=日=자민당` 같은 사슬이 생기지 않는다), 아래에서 항목으로도 내지 않는다.
-    const plain = all.filter(key => !isHanjaShort(key));
-    if (plain.length === 1) for (const key of all) if (isHanjaShort(key)) union(plain[0], key);
+  }
+
+  // 1글자 한자 약칭을 붙일 자리. 글자 관계가 없어 줄임말 규칙으로는 못 잡으므로 그 이슈의 한자 아닌 주체 표기가
+  // **딱 하나**일 때 그것을 자리로 본다. union으로 합치지는 않는다 — 합치면 `일본=日`과 `닛케이=日`이 이슈를 건너
+  // `일본=닛케이` 사슬을 만든다(2026-12-08 운영 확인: 첫 수정 뒤에도 이 사슬만 남아 있었다).
+  const hostOf = (keys: Map<string, string>) => {
+    const plain = [...keys.keys()].filter(key => !isHanjaShort(key));
+    return plain.length === 1 ? root(plain[0]) : null;
+  };
+  // 한자가 혼자 쓰인 이슈(제목이 `美, 관세 인상`뿐인 사건)를 어디에 보탤지: 기간 안에서 그 한자가 붙은 자리가 하나뿐일 때만 보탠다
+  const hanHosts = new Map<string, Set<string>>();
+  for (const keys of perIssue.values()) {
+    const host = hostOf(keys);
+    if (host === null) continue;
+    for (const key of keys.keys())
+      if (isHanjaShort(key)) (hanHosts.get(key) ?? hanHosts.set(key, new Set<string>()).get(key)!).add(host);
   }
 
   type Bucket = { spellings: Map<string, number>; dates: Set<string>; events: Set<string>; sections: Set<SectionKey>; maxArticleCount: number };
   const buckets = new Map<string, Bucket>();
   for (const [issueId, keys] of perIssue) {
     const issue = ranked.get(issueId)!;
+    const host = hostOf(keys);
     for (const [key, spelling] of keys) {
-      // 어떤 말의 약칭인지 못 정한 1글자 한자는 사람이 고를 키워드가 아니다(저장 · 제목 검상에는 그대로 쓴다)
-      if (isHanjaShort(key) && root(key) === key) continue;
-      const id = root(key);
+      // 한자 약칭은 그 이슈의 자리에 붙이고, 혼자 쓰인 이슈는 기간 안의 자리가 하나뿐일 때만 보탠다.
+      // 자리를 못 정한 한자는 사람이 고를 키워드가 아니다(저장 · 제목 검색에는 그대로 쓴다)
+      const only = hanHosts.get(key);
+      const id = isHanjaShort(key) ? host ?? (only?.size === 1 ? [...only][0] : null) : root(key);
+      if (id === null) continue;
       const bucket = buckets.get(id)
         ?? { spellings: new Map<string, number>(), dates: new Set<string>(), events: new Set<string>(), sections: new Set<SectionKey>(), maxArticleCount: 0 };
       bucket.spellings.set(spelling, (bucket.spellings.get(spelling) ?? 0) + 1);
