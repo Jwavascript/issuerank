@@ -1,4 +1,4 @@
-# 하루 1회 자동 실행(ex09에서 시작, 2026-10-16 ex12 PASS 뒤 ex12로 이동 · D3 · D5 · D10): 매일 04:17 KST에 collect → group → summarize(npm run daily)
+# 하루 1회 자동 실행(ex09에서 시작, 2026-10-16 ex12 PASS 뒤 ex12로 이동 · D3 · D5 · D10): 매일 04:17 KST에 collect → group → summarize → analyze(npm run daily). analyze(키워드 해설 · O15 B단계)는 인수가 없어 아무것도 만들지 않는다 — 켤 때 `-- --count N`을 더한다
 # 실패해도 자동 재시도하지 않음. 하루 총 최대3회(자동·수동 합계198요청 이내, 다른 확인 호출 사용 시 잔액 우선). 자동2회면 수동1회까지(D41)
 # 이후 단계마다 working-directory · cache-dependency-path를 최신 exXX로 바꿈
 # 정시 시작(O9 · D37 · AC-01-3): Vercel Cron(/api/cron/daily, 04시대 KST)이 workflow_dispatch(trigger=cron)로 부름. schedule은 05:17 안전망.

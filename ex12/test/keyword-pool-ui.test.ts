@@ -7,11 +7,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 const script = readFileSync('public/keywords.js', 'utf8');
 const slice = script.slice(script.indexOf('  async function loadPool'), script.indexOf('  async function subscription'));
 
-type Box = { textContent: string; innerHTML: string; toggled: boolean | null };
-const box = (): Box => ({ textContent: '', innerHTML: '', toggled: null });
+type Box = { textContent: string; innerHTML: string; toggled: boolean | null; hidden: boolean | null; attrs: Record<string, string> };
+const box = (): Box => ({ textContent: '', innerHTML: '', toggled: null, hidden: null, attrs: {} });
 
 function harness(response: unknown, terms: string[] = []) {
-  const nodes: Record<string, Box> = { kwPool: box(), kwPoolStatus: box() };
+  const nodes: Record<string, Box> = { kwPool: box(), kwPoolStatus: box(), kwPoolMore: box() };
   const buttons = [7, 30].map(days => ({ dataset: { kwPool: String(days) }, pressed: '', setAttribute(_: string, v: string) { this.pressed = v; } }));
   const calls: string[] = [];
   const context = createContext({
@@ -19,17 +19,23 @@ function harness(response: unknown, terms: string[] = []) {
     $: (id: string) => ({
       get textContent() { return nodes[id].textContent; }, set textContent(v: string) { nodes[id].textContent = v; },
       get innerHTML() { return nodes[id].innerHTML; }, set innerHTML(v: string) { nodes[id].innerHTML = v; },
+      get hidden(): boolean { return nodes[id].hidden === true; }, set hidden(v: boolean) { nodes[id].hidden = v; },
+      setAttribute: (name: string, value: string) => { nodes[id].attrs[name] = value; },
       classList: { toggle: (_: string, on: boolean) => { nodes[id].toggled = on; } },
     }),
     api: async (path: string) => { calls.push(path); if (response instanceof Error) throw response; return response; },
     escape: (value: unknown) => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!)),
     norm: (s: string) => s.normalize('NFKC').toLocaleLowerCase('ko').replace(/\s+/g, ' ').trim(),
     SEC: { pol: { name: '정치' }, eco: { name: '경제' }, it: { name: 'IT·과학' } },
-    terms, poolDays: 30, poolRequest: 0,
+    terms, poolDays: 30, poolRequest: 0, poolList: [], poolOpen: false,
     Number, String, Boolean, Date, Set, Error,
   });
   runInContext(slice, context);
-  return { nodes, buttons, calls, run: async () => { await runInContext('loadPool()', context); } };
+  return {
+    nodes, buttons, calls,
+    run: async () => { await runInContext('loadPool()', context); },
+    toggle: () => runInContext('poolOpen = !poolOpen; renderPool()', context), // 더 보기 단추를 누른 것과 같다
+  };
 }
 
 const pool = (items: unknown[], extra: Record<string, unknown> = {}) =>
@@ -102,5 +108,58 @@ describe('키워드 풀 화면', () => {
       expect(one.nodes.kwPoolStatus.toggled).toBe(response instanceof Error);
     }
     expect(seen.size).toBe(cases.length); // 네 가지 빈 상태 + 실패가 모두 다른 문구
+  });
+});
+
+// 2026-12-08 사용자 요청: "모바일에서 볼 때 키워드가 너무 많아서 숨김 펼침 탭이 있었으면 좋겠네"
+// 모바일은 항목이 한 줄에 하나씩 쌓이므로(30일 = 60개) 처음 8개만 보이고 나머지는 더 보기로 펼친다.
+describe('목록이 길 때 접어 두기', () => {
+  const many = (n: number) => pool(Array.from({ length: n }, (_, i) => item('키워드' + (i + 1))));
+  const drawn = (h: ReturnType<typeof harness>) => [...h.nodes.kwPool.innerHTML.matchAll(/class="kw-pool-item"/g)].length;
+
+  it('처음에는 8개만 그리고 남은 수를 단추에 적는다', async () => {
+    const h = harness(many(13));
+    await h.run();
+    expect(drawn(h)).toBe(8);
+    expect(h.nodes.kwPool.innerHTML).toContain('data-kw-select="키워드8"');
+    expect(h.nodes.kwPool.innerHTML).not.toContain('data-kw-select="키워드9"');
+    expect(h.nodes.kwPoolMore).toMatchObject({ hidden: false, textContent: '키워드 5개 더 보기' });
+    expect(h.nodes.kwPoolMore.attrs['aria-expanded']).toBe('false');
+    expect(h.nodes.kwPoolStatus.textContent).toContain('키워드 13개'); // 안내는 접은 수가 아니라 전체 수를 말한다
+  });
+
+  it('펼치면 전부 보이고 다시 누르면 접힌다 — 펼치기는 조회를 일으키지 않는다', async () => {
+    const h = harness(many(13));
+    await h.run();
+    h.toggle();
+    expect(drawn(h)).toBe(13);
+    expect(h.nodes.kwPoolMore).toMatchObject({ hidden: false, textContent: '키워드 접기' });
+    expect(h.nodes.kwPoolMore.attrs['aria-expanded']).toBe('true');
+    h.toggle();
+    expect(drawn(h)).toBe(8);
+    expect(h.calls).toEqual(['/keyword-pool?days=30']); // 조회는 처음 한 번뿐
+  });
+
+  it('8개 이하면 단추를 숨긴다', async () => {
+    const h = harness(many(8));
+    await h.run();
+    expect(drawn(h)).toBe(8);
+    expect(h.nodes.kwPoolMore.hidden).toBe(true);
+  });
+
+  it('기간을 바꿔 다시 부르면 접힌 상태로 돌아간다', async () => {
+    const h = harness(many(13));
+    await h.run();
+    h.toggle();
+    expect(drawn(h)).toBe(13);
+    await h.run();
+    expect(drawn(h)).toBe(8);
+    expect(h.nodes.kwPoolMore.textContent).toBe('키워드 5개 더 보기');
+  });
+
+  it('단추는 기간 단추와 같은 꼴이고 모바일에서 한 줄을 다 쓴다', () => {
+    expect(script).toContain('class="chip-btn kw-pool-more"');
+    expect(script).toContain("else if (b.id === 'kwPoolMore') { poolOpen = !poolOpen; renderPool(); }");
+    expect(readFileSync('public/keywords.css', 'utf8')).toContain('.kw-pool-item, .kw-pool-more { width: 100%; }');
   });
 });

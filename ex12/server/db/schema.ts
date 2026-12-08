@@ -1,6 +1,6 @@
 // 테이블 6개(Drizzle). summary · articles.description · articles.issue_id · collect_runs.message · push_subscriptions.last_sent_on 말고 모두 NOT NULL. RLS는 켜기만 함(정책 없음):
 // 서버는 테이블 주인으로 접속해 영향 없고, Supabase Data API(anon 키)로는 못 읽음
-import { boolean, check, date, foreignKey, integer, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { session, user } from './auth-schema';
 import type { SectionKey } from '../ranking';
@@ -99,5 +99,31 @@ export const issueTerms = pgTable('issue_terms', {
   primaryKey({ name: 'issue_terms_pk', columns: [t.issueId, t.groupNo, t.pos] }),
   check('issue_terms_group_range', sql`${t.groupNo} BETWEEN 0 AND 1`),
   check('issue_terms_pos_range', sql`${t.pos} BETWEEN 0 AND 2`),
+]).enableRLS();
+// O15 B단계: 키워드 해설글 한 편. **추가 전용 · 불변**(UPDATE · DELETE 하지 않는다 — 나중 분석 북마크가 옛 행을 가리킨다).
+// id = sha256(normalized|days|input_hash)이므로 같은 입력으로 다시 만들어도 행이 하나고, 글이 달라지는 것은 새 input_hash = 새 행이다.
+// body = 사람이 읽는 글(현황 · 배경 · 용어 · 흐름 · 쟁점 · 확인되지 않은 것), 숫자 칸(stat_*)은 코드가 계산해 따로 둔다
+export const keywordAnalyses = pgTable('keyword_analyses', {
+  id: text('id').primaryKey(),
+  keyword: text('keyword').notNull(),
+  normalized: text('normalized').notNull(),
+  days: integer('days').notNull(),
+  fromDate: date('from_date', { mode: 'string' }).notNull(),
+  toDate: date('to_date', { mode: 'string' }).notNull(),
+  inputHash: text('input_hash').notNull(),
+  model: text('model').notNull(),
+  body: jsonb('body').notNull(),
+  eventIds: text('event_ids').array().notNull().default([]),
+  sections: text('sections').array().$type<SectionKey[]>().notNull().default([]),
+  statDays: integer('stat_days').notNull(),
+  statEvents: integer('stat_events').notNull(),
+  statSources: integer('stat_sources').notNull(),
+  chars: integer('chars').notNull(),
+  inputTokens: integer('input_tokens').notNull().default(0),
+  outputTokens: integer('output_tokens').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index('keyword_analyses_lookup').on(t.normalized, t.days, t.createdAt.desc()),
+  check('keyword_analyses_days', sql`${t.days} IN (7, 30)`),
 ]).enableRLS();
 export * from './auth-schema';

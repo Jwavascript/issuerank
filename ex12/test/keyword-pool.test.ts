@@ -1,6 +1,6 @@
 // 키워드 풀 규칙(O15 A단계 · US-17 · AC-17-1~3): DB · 네트워크 없이 순수 함수만. 시각은 setup.ts가 2026-10-07 12:00 KST로 고정
 import { describe, expect, it } from 'vitest';
-import { buildPool, parsePool, poolItems, rankedIssues, termRows, termWrites, type PoolIssue, type PoolTerm } from '../server/keyword-pool';
+import { buildPool, isHanjaShort, parsePool, poolItems, rankedIssues, shortForm, termRows, termWrites, type PoolIssue, type PoolTerm } from '../server/keyword-pool';
 import { poolIssue, poolSnapshot, poolTerms } from './helpers/keyword-fixture';
 
 const issue = poolIssue;
@@ -62,7 +62,7 @@ describe('풀 재료 고르기(AC-17-2)', () => {
     expect(items[0]).toMatchObject({ days: 2, events: 2, sections: ['eco'], firstDate: '2026-10-06', lastDate: '2026-10-07' });
   });
 
-  it('같은 이슈 · 같은 그룹에 함께 쓰인 표기는 한 항목으로 합치고 많이 쓰인 표기를 이름으로 쓴다', () => {
+  it('같은 대상의 표기는 한 항목으로 합치고 많이 쓰인 표기를 이름으로 쓴다', () => {
     const issues = [issue('a'), issue('b', { date: '2026-10-06' }), issue('c', { date: '2026-10-05' }), issue('d', { date: '2026-10-04' })];
     const rows = [...terms('a', [['미국', '美'], ['관세']]), ...terms('b', [['美'], ['협상']]),
       ...terms('c', [['미국'], ['발표']]), ...terms('d', [['미국'], ['회담']])];
@@ -156,5 +156,56 @@ describe('풀 조회 입력과 응답(AC-17-3)', () => {
   it('검색어가 아직 안 붙은 기간은 events는 있고 taggedEvents가 0이다(화면이 빈 이유를 가르는 값)', () => {
     const result = buildPool(poolSnapshot([issue('a'), issue('b', { date: '2026-10-06' })], []), parsePool(params('days=7'))!);
     expect(result).toMatchObject({ total: 0, events: 2, taggedEvents: 0 });
+  });
+});
+
+// 2026-12-08 운영 확인: 모델이 OR 검색에 쓸모 있는 공존 주체를 한 그룹에 넣어
+// `삼성전자=SK하이닉스` · `닛케이=일본=日=자민당`처럼 다른 대상이 한 항목으로 합쳐졌다(사용자 결정: 축약 관계만 합친다).
+describe('표기 합침은 축약 관계일 때만(AC-17-2)', () => {
+  const two = (groups: string[][]) => {
+    const issues = [issue('a'), issue('b', { date: '2026-10-06' })];
+    return poolItems(issues, [...terms('a', groups), ...terms('b', groups)]);
+  };
+
+  it('줄임말 · 공백 차이는 합친다', () => {
+    expect(shortForm('국힘', '국민의힘')).toBe(true);
+    expect(shortForm('증안펀드', '증권시장안정펀드')).toBe(true);
+    expect(shortForm('sk하닉', 'sk하이닉스')).toBe(true);
+    expect(shortForm('젠슨 황', '젠슨황')).toBe(true);
+    expect(two([['국민의힘', '국힘'], ['공천']]).map(i => i.name)).toEqual(['국민의힘']);
+  });
+
+  it('함께 쓰였을 뿐인 다른 대상은 따로 둔다 — 경쟁사 · 계열 인물 · 국가/정당', () => {
+    for (const [a, b] of [['삼성전자', 'sk하이닉스'], ['오픈ai', '앤트로픽'], ['스페이스x', '테슬라'], ['최태원', '노소영'], ['닛케이', '일본'], ['이재명', '대통령']])
+      expect(shortForm(a, b)).toBe(false);
+    const items = two([['삼성전자', 'SK하이닉스', 'SK하닉'], ['실적']]);
+    expect(items.map(i => i.name)).toEqual(['삼성전자', 'SK하이닉스']); // 날수 · 사건 수 · 보도량이 같아 이름 순
+    expect(items.find(i => i.name === 'SK하이닉스')!.variants).toEqual(['SK하이닉스', 'SK하닉']);
+  });
+
+  it('연속으로 들어 있기만 한 말은 합치지 않는다 — 더 넓거나 좁은 다른 대상이다', () => {
+    expect(shortForm('한국', '한국은행')).toBe(false);
+    expect(shortForm('삼성', '삼성전자')).toBe(false);
+    expect(two([['한국은행', '한국'], ['기준금리']]).map(i => i.name)).toEqual(['한국', '한국은행']);
+  });
+
+  it('1글자 한자 약칭은 주체가 하나일 때만 합친다', () => {
+    expect(isHanjaShort('美')).toBe(true);
+    expect(isHanjaShort('日')).toBe(true);
+    expect(isHanjaShort('미국')).toBe(false);
+    expect(two([['미국', '美'], ['관세']]).map(i => i.name)).toEqual(['미국']);
+  });
+
+  it('무엇의 약칭인지 모르는 1글자 한자는 항목으로 내지 않는다(사슬을 막는다)', () => {
+    expect(two([['닛케이', '일본', '日'], ['상승']]).map(i => i.name)).toEqual(['닛케이', '일본']); // 日 없음 · 둘은 따로
+  });
+
+  it('이름에는 1글자 한자를 쓰지 않는다 — 더 많이 쓰였더라도', () => {
+    const issues = [issue('a'), issue('b', { date: '2026-10-06' }), issue('c', { date: '2026-10-05' })];
+    const rows = [...terms('a', [['美', '미국'], ['관세']]), ...terms('b', [['美'], ['협상']]), ...terms('c', [['美'], ['발표']])];
+    const items = poolItems(issues, rows);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ name: '미국', days: 3, events: 3 }); // 美 3번 · 미국 1번이어도 사람이 읽는 말이 이름
+    expect(items[0].variants).toEqual(['미국', '美']);
   });
 });

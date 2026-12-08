@@ -49,7 +49,24 @@
 .kw-pool-item[aria-pressed=true] { border-color: var(--ink); background: var(--surface); }
 .kw-pool-name { font-size: 14px; font-weight: 600; }
 .kw-pool-meta { color: var(--muted); font-size: 12px; }
+.kw-pool-more { margin-top: 10px; }
 .kw-pool-status { min-height: 20px; overflow-wrap: anywhere; }
+/* keyword brief (O15 step B): the written explanation sits above the timeline it cites */
+.kw-brief h2 { margin: 0 0 4px; font-size: 16px; letter-spacing: -.02em; }
+.kw-brief h3 { margin: 18px 0 6px; font-size: 14px; letter-spacing: -.02em; }
+.kw-brief p, .kw-brief li, .kw-brief dd { overflow-wrap: anywhere; }
+.kw-brief-head { margin: 10px 0 14px; font-size: 17px; line-height: 1.6; letter-spacing: -.02em; }
+.kw-brief-about { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
+.kw-brief-about h3 { margin-top: 0; }
+.kw-brief-about p { margin: 6px 0; }
+.kw-brief-about dl { margin: 10px 0 0; font-size: 13px; }
+.kw-brief-about dt { font-weight: 600; margin-top: 8px; }
+.kw-brief-about dd { margin: 2px 0 0; color: var(--muted); }
+.kw-brief-stages, .kw-brief-list { margin: 8px 0; padding-left: 20px; font-size: 14px; line-height: 1.65; }
+.kw-brief-stages li, .kw-brief-list li { margin: 8px 0; }
+.kw-cite { padding: 2px 8px; border: 1px solid var(--line); border-radius: 20px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.kw-brief-stats { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 16px; }
+.kw-event-cited { border-color: var(--ink); }
 @media (max-width: 640px) {
   .kw-panel { padding: 14px; }
   .kw-page h1 { font-size: 23px; }
@@ -60,7 +77,9 @@
   .kw-event time { position: static; display: block; width: auto; margin-bottom: 8px; }
   .kw-event h2 { font-size: 17px; }
   .kw-pool { flex-direction: column; }
-  .kw-pool-item { width: 100%; }
+  .kw-pool-item, .kw-pool-more { width: 100%; }
+  .kw-brief-head { font-size: 16px; }
+  .kw-brief-stages, .kw-brief-list { padding-left: 18px; }
   .kw-options input[type=date] { width: 143px; min-width: 0; font-size: 13px; }
   .header-inner .switch button { padding-left: 8px; padding-right: 8px; gap: 4px; font-size: 13px; }
   .header-inner .switch button svg { display: none; }

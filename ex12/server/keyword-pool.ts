@@ -72,6 +72,28 @@ export function rankedIssues(issues: PoolIssue[]): PoolIssue[] {
 
 const byName = (a: string, b: string) => a.localeCompare(b, 'ko');
 
+/** 공백을 지운 글자 목록. `normalize`는 공백을 한 칸으로 줄이기만 하므로 `젠슨 황`↔`젠슨황`을 여기서 맞춘다 */
+const tight = (key: string) => [...key.replace(/\s+/gu, '')];
+
+/** 1글자 한자 약칭(제목에 쓰이는 美 · 中 · 日 · 李 …). 한글과 글자 관계가 없어 줄임말 규칙으로는 못 잡는다 */
+export const isHanjaShort = (key: string) => /^\p{sc=Han}$/u.test(key.replace(/\s+/gu, ''));
+
+/**
+ * 축약 관계인가. 공백만 다르거나(`젠슨 황`), 짧은 쪽이 긴 쪽의 글자를 **건너뛰며** 모두 쓰는 줄임말이면 같은 대상으로 본다
+ * (`국힘` ⊂ `국민의힘` · `증안펀드` ⊂ `증권시장안정펀드` · `sk하닉` ⊂ `sk하이닉스`).
+ * 연속으로 들어 있기만 한 말은 합치지 않는다 — `한국`과 `한국은행`, `삼성`과 `삼성전자`는 다른 대상이기 때문이다.
+ */
+export function shortForm(a: string, b: string): boolean {
+  const [x, y] = [tight(a), tight(b)];
+  if (x.join('') === y.join('')) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  if (short.length < 2 || short.length === long.length) return false;
+  if (long.join('').includes(short.join(''))) return false; // 연속 포함 = 더 넓거나 좁은 다른 대상
+  let i = 0;
+  for (const ch of long) if (ch === short[i] && ++i === short.length) return true;
+  return false;
+}
+
 /**
  * 풀 항목 만들기. 같은 이슈 · 같은 그룹에 함께 쓰인 표기는 한 항목으로 합친다(AC-17-2 — AI가 그 사건에서 같은 대상의
  * 변형이라고 쓴 것만 근거로 삼고, 글자 비슷함이나 뜻 추정으로 합치지 않는다). 합침은 이어질 수 있어 variants를 함께 돌려준다.
@@ -102,13 +124,18 @@ export function poolItems(issues: PoolIssue[], terms: PoolTerm[]): PoolItem[] {
     const [x, y] = [root(a), root(b)];
     if (x !== y) parent.set(y, x);
   };
+  // 같은 이슈 · 같은 그룹에 함께 쓰였어도 **축약 관계일 때만** 합친다.
+  // 모델이 OR 검색에 쓸모 있는 공존 주체(경쟁사 · 계열 인물 · 국가/정당)를 한 그룹에 넣는 일이 있어,
+  // 함께 쓰였다는 이유만으로 합치면 `삼성전자=SK하이닉스`처럼 다른 대상이 한 항목이 되고 그 합침이 이슈를 건너 이어진다(2026-12-08 운영 확인).
   for (const keys of perIssue.values()) {
-    const [first, ...rest] = [...keys.keys()];
-    parent.set(first, parent.get(first) ?? first);
-    for (const key of rest) {
-      parent.set(key, parent.get(key) ?? key);
-      union(first, key);
-    }
+    const all = [...keys.keys()];
+    for (const key of all) parent.set(key, parent.get(key) ?? key);
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) if (shortForm(all[i], all[j])) union(all[i], all[j]);
+    // 1글자 한자 약칭은 글자 관계가 없어, 그 이슈의 주체 표기 중 한자 아닌 것이 **딱 하나**일 때만 그것과 합친다.
+    // 여럿이면 무엇의 약칭인지 알 수 없으니 합치지 않고(→ `닛케이=일본=日=자민당` 같은 사슬이 생기지 않는다), 아래에서 항목으로도 내지 않는다.
+    const plain = all.filter(key => !isHanjaShort(key));
+    if (plain.length === 1) for (const key of all) if (isHanjaShort(key)) union(plain[0], key);
   }
 
   type Bucket = { spellings: Map<string, number>; dates: Set<string>; events: Set<string>; sections: Set<SectionKey>; maxArticleCount: number };
@@ -116,6 +143,8 @@ export function poolItems(issues: PoolIssue[], terms: PoolTerm[]): PoolItem[] {
   for (const [issueId, keys] of perIssue) {
     const issue = ranked.get(issueId)!;
     for (const [key, spelling] of keys) {
+      // 어떤 말의 약칭인지 못 정한 1글자 한자는 사람이 고를 키워드가 아니다(저장 · 제목 검상에는 그대로 쓴다)
+      if (isHanjaShort(key) && root(key) === key) continue;
       const id = root(key);
       const bucket = buckets.get(id)
         ?? { spellings: new Map<string, number>(), dates: new Set<string>(), events: new Set<string>(), sections: new Set<SectionKey>(), maxArticleCount: 0 };
@@ -130,7 +159,11 @@ export function poolItems(issues: PoolIssue[], terms: PoolTerm[]): PoolItem[] {
 
   return [...buckets.values()]
     .map((bucket): PoolItem => {
-      const spellings = [...bucket.spellings.entries()].sort((a, b) => b[1] - a[1] || byName(a[0], b[0])).map(([spelling]) => spelling);
+      // 이름은 사람이 읽는 말로 둔다: 1글자 한자 약칭을 맨 뒤로 → 많이 쓰인 순 → 같으면 줄임말보다 온말(긴 표기) → 이름 순
+      const spellings = [...bucket.spellings.entries()]
+        .sort((a, b) => Number(isHanjaShort(a[0])) - Number(isHanjaShort(b[0])) || b[1] - a[1]
+          || [...b[0]].length - [...a[0]].length || byName(a[0], b[0]))
+        .map(([spelling]) => spelling);
       const dates = [...bucket.dates].sort();
       return {
         name: spellings[0], variants: spellings, days: bucket.dates.size, events: bucket.events.size,

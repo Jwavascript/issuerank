@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { KeywordStore, SavedKeyword } from '../../server/keyword-store';
+import type { BriefRow, KeywordStore, SavedKeyword, StoredBrief } from '../../server/keyword-store';
 import type { PoolIssue, PoolSnapshot, PoolTerm } from '../../server/keyword-pool';
 import { normalize, type TimelineArticle, type TimelineSnapshot } from '../../server/timeline';
 
@@ -17,11 +17,19 @@ export function memoryKeywords(initial = snapshot(), initialPool = poolSnapshot(
   let data = initial;
   let pool = initialPool;
   const owners = new Map<string, SavedKeyword[]>();
+  // 해설(O15 B단계): 넣은 순서대로 쌓고 조회는 가장 최근 1편(운영 DB의 created_at 내림차순과 같은 결과)
+  const briefs: StoredBrief[] = [];
   const devices = new Map<string, { userId: string; sessionId: string; morning: boolean }>();
   const list = (userId: string) => { if (!owners.has(userId)) owners.set(userId, []); return owners.get(userId)!; };
   const store: KeywordStore = {
     snapshot: async () => structuredClone(data),
     pool: async () => structuredClone(pool),
+    brief: async (normalized, days) => {
+      const found = [...briefs].reverse().find(b => b.normalized === normalized && b.days === days);
+      return found ? structuredClone(found) : null;
+    },
+    hasBrief: async id => briefs.some(b => b.id === id),
+    saveBrief: async (row: BriefRow) => { if (!briefs.some(b => b.id === row.id)) briefs.push({ ...structuredClone(row), createdAt: new Date().toISOString() }); },
     list: async userId => structuredClone(list(userId)),
     create: async (userId, name, baseline) => {
       const current = list(userId);
@@ -48,5 +56,5 @@ export function memoryKeywords(initial = snapshot(), initialPool = poolSnapshot(
       const row = devices.get(endpoint); return row?.userId === userId ? { endpoint, morning: row.morning, active: row.sessionId === sessionId } : null;
     },
   };
-  return { store, setSnapshot: (next: TimelineSnapshot) => { data = next; }, setPool: (next: PoolSnapshot) => { pool = next; } };
+  return { store, briefs, setSnapshot: (next: TimelineSnapshot) => { data = next; }, setPool: (next: PoolSnapshot) => { pool = next; } };
 }

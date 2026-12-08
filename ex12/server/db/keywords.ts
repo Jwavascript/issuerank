@@ -1,15 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, gte, inArray, lte, min, max, sql } from 'drizzle-orm';
-import type { KeywordStore, SavedKeyword } from '../keyword-store';
+import { and, asc, desc, eq, gte, inArray, lte, min, max, sql } from 'drizzle-orm';
+import type { BriefBody, BriefStats } from '../brief';
+import type { KeywordStore, SavedKeyword, StoredBrief } from '../keyword-store';
 import { keywordNotification } from '../keyword-store';
 import type { PoolIssue } from '../keyword-pool';
 import { rankedIssues } from '../keyword-pool';
 import { dayShift, normalize } from '../timeline';
 import type { PushRow } from '../push-run';
 import type { Db } from './client';
-import { articles, collectRuns, issueTerms, issues, keywordDevices, pushSubscriptions, savedKeywords } from './schema';
+import { articles, collectRuns, issueTerms, issues, keywordAnalyses, keywordDevices, pushSubscriptions, savedKeywords } from './schema';
 import { session, user } from './auth-schema';
 
+// 해설 행 → 응답 모양(O15 B단계). body는 jsonb라 타입을 코드에서 붙인다(스키마는 brief.ts가 검사한 뒤 넣는다)
+const storedBrief = (row: typeof keywordAnalyses.$inferSelect): StoredBrief => ({
+  id: row.id, keyword: row.keyword, normalized: row.normalized, days: row.days, from: row.fromDate, to: row.toDate,
+  inputHash: row.inputHash, model: row.model, body: row.body as BriefBody, eventIds: row.eventIds, sections: row.sections,
+  stats: { days: row.statDays, events: row.statEvents, sources: row.statSources, sections: row.sections } satisfies BriefStats,
+  chars: row.chars, inputTokens: row.inputTokens, outputTokens: row.outputTokens, createdAt: row.createdAt.toISOString(),
+});
 const saved = (row: typeof savedKeywords.$inferSelect): SavedKeyword => ({ ...row, createdAt: row.createdAt.toISOString(), enabledAt: row.enabledAt.toISOString() });
 export function dbKeywordStore(db: Db): KeywordStore {
   return {
@@ -48,6 +56,23 @@ export function dbKeywordStore(db: Db): KeywordStore {
       const [range] = await db.select({ first: min(issues.date), last: max(issues.date) }).from(issues);
       const [run] = await db.select({ at: max(collectRuns.finishedAt) }).from(collectRuns).where(eq(collectRuns.status, 'ok'));
       return { issues: window, terms, firstDate: range?.first ?? null, lastDate: range?.last ?? null, updatedAt: run?.at?.toISOString() ?? null };
+    },
+    // 해설(O15 B단계): 그 키워드 · 기간의 가장 최근 1편. 인덱스 keyword_analyses_lookup 그대로의 순서다
+    brief: async (normalized, days) => {
+      const [row] = await db.select().from(keywordAnalyses)
+        .where(and(eq(keywordAnalyses.normalized, normalized), eq(keywordAnalyses.days, days)))
+        .orderBy(desc(keywordAnalyses.createdAt)).limit(1);
+      return row ? storedBrief(row) : null;
+    },
+    hasBrief: async id => (await db.select({ id: keywordAnalyses.id }).from(keywordAnalyses).where(eq(keywordAnalyses.id, id)).limit(1)).length > 0,
+    // 추가 전용: 같은 id(같은 키워드 · 기간 · 입력)면 아무것도 하지 않는다. 기존 행을 고치거나 지우지 않는다
+    saveBrief: async row => {
+      await db.insert(keywordAnalyses).values({
+        id: row.id, keyword: row.keyword, normalized: row.normalized, days: row.days, fromDate: row.from, toDate: row.to,
+        inputHash: row.inputHash, model: row.model, body: row.body, eventIds: row.eventIds, sections: row.sections,
+        statDays: row.stats.days, statEvents: row.stats.events, statSources: row.stats.sources,
+        chars: row.chars, inputTokens: row.inputTokens, outputTokens: row.outputTokens,
+      }).onConflictDoNothing();
     },
     list: async userId => (await db.select().from(savedKeywords).where(eq(savedKeywords.userId, userId)).orderBy(asc(savedKeywords.color))).map(saved),
     create: async (userId, name, baseline) => db.transaction(async tx => {

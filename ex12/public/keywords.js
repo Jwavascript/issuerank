@@ -7,7 +7,8 @@
   const colors = new Map();
   let nextColor = 5;
   let terms = [], saved = [], items = [], cursor = null, request = 0, busy = false, personal = 0, device = null, currentUser = null;
-  let poolDays = 30, poolRequest = 0, poolLoaded = false; // 키워드 풀(O15 A단계)
+  let poolDays = 30, poolRequest = 0, poolLoaded = false, poolList = [], poolOpen = false; // 키워드 풀(O15 A단계)
+  let briefRequest = 0, briefKey = ''; // 키워드 해설(O15 B단계)
   const color = name => {
     const key = norm(name);
     const stored = saved.find(k => norm(k.name) === key);
@@ -22,6 +23,7 @@
     <div class="kw-panel kw-pool-panel"><h2 class="kw-pool-title">최근 주요 뉴스 키워드</h2>
     <div class="kw-actions" role="group" aria-label="키워드 집계 기간"><button class="chip-btn" type="button" data-kw-pool="7">최근 7일</button><button class="chip-btn" type="button" data-kw-pool="30">최근 30일</button></div>
     <div class="kw-pool" id="kwPool"></div>
+    <button class="chip-btn kw-pool-more" type="button" id="kwPoolMore" aria-controls="kwPool" aria-expanded="false" hidden></button>
     <p class="kw-note kw-pool-status" id="kwPoolStatus" role="status" aria-live="polite"></p>
     <p class="kw-note">이슈랭크가 수집한 뉴스의 랭킹에서 뽑은 키워드입니다. 수집한 날 기준으로 여러 날 오른 것만 보여 줍니다.</p></div>
     <div class="kw-panel"><form class="kw-search" id="kwSearch"><label class="sr-only" for="kwInput">키워드</label><input id="kwInput" name="keyword" minlength="2" maxlength="40" placeholder="기업·인물·주제 검색" autocomplete="off" required><button class="kw-primary" type="submit">키워드 추가</button></form>
@@ -36,6 +38,10 @@
     <details class="kw-panel" id="kwSettings"><summary>관심 키워드 · 알림 설정</summary><div id="kwAccount"></div><div id="kwSaved"></div>
     <p class="kw-note">저장 최대 5개 · 알림을 켠 뒤 새로 수집한 주요 보도를 아침에 한 번 모아 보냅니다. 의미가 모호한 사건은 별도로 표시합니다.</p>
     <div id="kwDevice"><label><input type="checkbox" id="kwMorning" checked> 일반 아침 뉴스도 함께 받기</label><div class="kw-actions"><button class="chip-btn" id="kwConnect" type="button">이 기기에 키워드 알림 연결</button><button class="chip-btn" id="kwDisconnect" type="button">키워드 알림 연결 해제</button></div><p class="kw-note" id="kwDeviceStatus"></p></div></details>
+    <section class="kw-panel kw-brief" id="kwBrief" aria-labelledby="kwBriefTitle" hidden><h2 id="kwBriefTitle">해설</h2>
+    <p class="kw-note" id="kwBriefMeta"></p><div id="kwBriefBody"></div>
+    <p class="kw-note" id="kwBriefStatus" role="status" aria-live="polite"></p>
+    <p class="kw-note">AI가 작성한 해설입니다. 이슈랭크가 수집한 뉴스에서만 분석하며 앞으로의 전망·투자 판단은 담지 않습니다.</p></section>
     <p class="kw-note" id="kwCoverage"></p><div class="kw-status" id="kwStatus" role="status" aria-live="polite"></div>
     <div class="kw-timeline" id="kwResults"></div><button class="kw-more" id="kwMore" type="button" hidden>이전 보도 더 보기</button>
     <p class="kw-note">요약은 AI가 생성했습니다. 출처와 원문을 함께 확인해 주세요. 같은 URL 또는 보도일·제목·설명문이 동일한 보도만 수집 날짜를 넘어 묶습니다.</p></div>`;
@@ -57,7 +63,7 @@
     color(name); terms.push(name); selected(); void search();
   }
   function render() {
-    $('kwResults').innerHTML = items.map(item => `<article class="kw-event"><time datetime="${escape(item.publishedAt)}">${escape(item.date)} 보도</time><div class="kw-chips">${item.keywords.map(chip).join('')}</div><h2>${escape(item.title)}</h2><span class="kw-reason">${item.reasons.length ? item.reasons.map(escape).join(' · ') : '관련 보도'}</span>
+    $('kwResults').innerHTML = items.map(item => `<article class="kw-event" id="kw-event-${escape(item.id)}"><time datetime="${escape(item.publishedAt)}">${escape(item.date)} 보도</time><div class="kw-chips">${item.keywords.map(chip).join('')}</div><h2>${escape(item.title)}</h2><span class="kw-reason">${item.reasons.length ? item.reasons.map(escape).join(' · ') : '관련 보도'}</span>
       ${item.summary?.length ? item.summary.map(s => `<p>${escape(s)}</p>`).join('') : '<p class="kw-note">요약 없음 · 원문을 확인해 주세요</p>'}
       <details><summary>출처 · 원문 ${item.sources.length}건</summary><ul>${item.sources.filter(s => { try { return /^https?:$/.test(new URL(s.url).protocol); } catch { return false; } }).map(s => `<li><a href="${escape(s.url)}" target="_blank" rel="noopener noreferrer">${escape(s.name)} · ${escape(s.title)}</a></li>`).join('')}</ul></details></article>`).join('');
     $('kwMore').hidden = !cursor; $('kwMore').textContent = $('kwOrder').value === 'asc' ? '다음 보도 더 보기' : '이전 보도 더 보기';
@@ -65,7 +71,7 @@
   async function search(more = false) {
     const seq = ++request;
     $('kwFilterLabel').textContent = `${$('kwFrom').value} ~ ${$('kwTo').value} · ${$('kwMode').selectedOptions[0].textContent} · ${$('kwOrder').selectedOptions[0].textContent} 설정`;
-    if (!more) { items = []; cursor = null; render(); $('kwCoverage').textContent = ''; }
+    if (!more) { items = []; cursor = null; render(); $('kwCoverage').textContent = ''; void loadBrief(); }
     if (!terms.length) { status('검색할 키워드를 추가해 주세요'); return; }
     const query = new URLSearchParams({ from: $('kwFrom').value, to: $('kwTo').value, order: $('kwOrder').value, mode: $('kwMode').value });
     for (const term of terms) query.append('q', term);
@@ -94,8 +100,9 @@
     try {
       const data = await api('/keyword-pool?days=' + poolDays);
       if (seq !== poolRequest) return;
-      $('kwPool').innerHTML = data.items.map(item => `<button type="button" class="kw-pool-item" data-kw-select="${escape(item.name)}" aria-pressed="${terms.some(t => norm(t) === norm(item.name))}">
-        <span class="kw-pool-name">${escape(item.name)}</span><span class="kw-pool-meta">${item.days}일 랭킹 · 사건 ${item.events}건 · ${item.sections.map(k => escape(SEC[k]?.name ?? k)).join(' · ')}</span></button>`).join('');
+      poolList = data.items;
+      poolOpen = false; // 기간을 바꿔 다시 부르면 접힌 상태로 돌아간다
+      renderPool();
       if (data.items.length) note(`최근 ${data.days}일에 여러 날 랭킹에 오른 키워드 ${data.items.length}개${data.updatedAt ? ' · 마지막 갱신 ' + new Date(data.updatedAt).toLocaleString('ko-KR') : ''}`);
       else if (!data.firstDate) note('아직 저장된 뉴스가 없습니다.');
       else if (!data.events) note(`최근 ${data.days}일에 저장된 이슈가 없습니다. 저장된 보도는 ${data.firstDate} ~ ${data.lastDate}입니다.`);
@@ -103,8 +110,77 @@
       else note(`최근 ${data.days}일에 여러 날 이어 랭킹에 오른 키워드가 없습니다. 기간을 넓히거나 직접 검색해 주세요.`);
     } catch (e) {
       if (seq !== poolRequest) return;
-      $('kwPool').innerHTML = '';
+      poolList = [];
+      poolOpen = false;
+      renderPool();
       note((e.message || '키워드를 불러오지 못했습니다') + ' 기간 단추로 다시 시도해 주세요.', true);
+    }
+  }
+
+  // 모바일에서는 목록이 한 줄에 하나씩 쌓여 검색창을 밀어낸다(30일이면 60개) → 처음에는 이만큼만 보이고 나머지는 더 보기로 펼친다.
+  // 접은 채로 열지는 않는다: AC-17-4가 "화면을 열면 검색창 대신 키워드 목록이 먼저 보인다"를 요구한다. 펼치기는 조회를 다시 일으키지 않는다.
+  const POOL_FIRST = 8;
+  function renderPool() {
+    const shown = poolOpen ? poolList : poolList.slice(0, POOL_FIRST);
+    $('kwPool').innerHTML = shown.map(item => `<button type="button" class="kw-pool-item" data-kw-select="${escape(item.name)}" aria-pressed="${terms.some(t => norm(t) === norm(item.name))}">
+        <span class="kw-pool-name">${escape(item.name)}</span><span class="kw-pool-meta">${item.days}일 랭킹 · 사건 ${item.events}건 · ${item.sections.map(k => escape(SEC[k]?.name ?? k)).join(' · ')}</span></button>`).join('');
+    const rest = poolList.length - POOL_FIRST;
+    const more = $('kwPoolMore');
+    more.hidden = rest <= 0;
+    more.textContent = poolOpen ? '키워드 접기' : `키워드 ${rest}개 더 보기`;
+    more.setAttribute('aria-expanded', String(poolOpen));
+  }
+
+  // 키워드 해설(O15 B단계 · AC-17-9): 미리 만들어 둔 글만 보여 준다. 키워드가 하나일 때만 부르고, 기간은 7·30일 단추에 맞춘다
+  const briefDays = () => [7, 30].includes(Number($('kwPeriod').value)) ? Number($('kwPeriod').value) : 30;
+  function briefNote(text, error = false) {
+    $('kwBriefStatus').textContent = text;
+    $('kwBriefStatus').classList.toggle('kw-error', error);
+  }
+  function renderBrief(item) {
+    const cite = one => `<button type="button" class="kw-cite" data-kw-cite="${escape(one.eventIds.join(','))}">근거 ${one.eventIds.length}건</button>`;
+    const lines = list => list.map(one => `<li>${escape(one.text)} ${cite(one)}</li>`).join('');
+    const part = (title, list) => list.length ? `<h3>${title}</h3><ul class="kw-brief-list">${lines(list)}</ul>` : '';
+    const about = item.background.length || item.glossary.length
+      ? `<div class="kw-brief-about"><h3>이 주제 알아두기</h3>${item.background.map(line => `<p>${escape(line)}</p>`).join('')}
+        ${item.glossary.length ? `<dl>${item.glossary.map(g => `<dt>${escape(g.term)}</dt><dd>${escape(g.plain)}</dd>`).join('')}</dl>` : ''}
+        <p class="kw-note">수집한 보도에 없는 일반 배경 설명입니다.</p></div>`
+      : '';
+    const stages = item.stages.length
+      ? `<h3>흐름</h3><ol class="kw-brief-stages">${item.stages.map(one => `<li><b>${escape(one.label)}</b> ${escape(one.text)} ${cite(one)}</li>`).join('')}</ol>`
+      : '';
+    $('kwBriefBody').innerHTML = `<p class="kw-brief-head">${escape(item.headline.text)} ${cite(item.headline)}</p>
+      ${about}${stages}${part('쟁점', item.issues)}${part('아직 확인되지 않은 것', item.unconfirmed)}
+      <p class="kw-note kw-brief-stats">근거 사건 ${item.stats.events}건 · 보도된 날 ${item.stats.days}일 · 출처 ${item.stats.sources}곳${item.stats.sections.length ? ' · ' + item.stats.sections.map(k => escape(SEC[k]?.name ?? k)).join(' · ') : ''}</p>`;
+    $('kwBriefMeta').textContent = `${item.from} ~ ${item.to} 보도 기준 · ${new Date(item.createdAt).toLocaleString('ko-KR')} 작성`;
+  }
+  async function loadBrief() {
+    const panel = $('kwBrief');
+    if (terms.length !== 1) {
+      briefKey = '';
+      panel.hidden = terms.length === 0;
+      $('kwBriefBody').innerHTML = '';
+      $('kwBriefMeta').textContent = '';
+      if (terms.length > 1) briefNote('키워드를 하나만 고르면 그 주제의 해설을 볼 수 있습니다.');
+      return;
+    }
+    const key = `${norm(terms[0])}|${briefDays()}`;
+    if (key === briefKey) return;
+    const seq = ++briefRequest;
+    panel.hidden = false;
+    $('kwBriefBody').innerHTML = '';
+    $('kwBriefMeta').textContent = '';
+    briefNote('해설을 불러오고 있습니다…');
+    try {
+      const data = await api(`/analysis?keyword=${encodeURIComponent(terms[0])}&days=${briefDays()}`);
+      if (seq !== briefRequest) return;
+      briefKey = key;
+      if (data.item) { renderBrief(data.item); briefNote(''); }
+      else briefNote(`${terms[0]} 해설은 아직 준비되지 않았습니다. 근거가 3건 미만이면 만들지 않습니다. 아래에서 보도를 바로 확인해 주세요.`);
+    } catch (e) {
+      if (seq !== briefRequest) return;
+      briefKey = '';
+      briefNote((e.message || '해설을 불러오지 못했습니다') + ' 검색 버튼으로 다시 시도해 주세요.', true);
     }
   }
 
@@ -116,7 +192,7 @@
   async function refreshUser() {
     const version = ++personal;
     const nextUser = state.user?.id ?? null;
-    if (currentUser && currentUser !== nextUser) { terms = []; items = []; cursor = null; request++; render(); status('검색할 키워드를 추가해 주세요'); }
+    if (currentUser && currentUser !== nextUser) { terms = []; items = []; cursor = null; request++; render(); void loadBrief(); status('검색할 키워드를 추가해 주세요'); }
     currentUser = nextUser;
     saved = []; device = null; selected(); $('kwDeviceStatus').textContent = '';
     if (!state.loggedIn) return;
@@ -154,12 +230,18 @@
   $('kwSearch').addEventListener('submit', e => { e.preventDefault(); add($('kwInput').value); $('kwInput').value = ''; });
   root.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.kwRemove) { terms = terms.filter(t => norm(t) !== norm(b.dataset.kwRemove)); selected(); void search(); }
+    if (b.dataset.kwCite) {
+      const target = b.dataset.kwCite.split(',').map(id => document.getElementById('kw-event-' + id)).find(Boolean);
+      if (target) { target.scrollIntoView({ block: 'center' }); target.classList.add('kw-event-cited'); setTimeout(() => target.classList.remove('kw-event-cited'), 2000); }
+      else briefNote('근거 보도가 아래 목록에 없습니다. 보기를 관련 보도 전체로 바꾸거나 더 보기로 이어 읽어 주세요.');
+    }
+    else if (b.dataset.kwRemove) { terms = terms.filter(t => norm(t) !== norm(b.dataset.kwRemove)); selected(); void search(); }
     else if (b.dataset.kwSelect) {
       const term = b.dataset.kwSelect;
       if (terms.some(t => norm(t) === norm(term))) { terms = terms.filter(t => norm(t) !== norm(term)); selected(); void search(); } else add(term);
     } else if (b.dataset.kwDelete) void mutate(async () => { await api('/keywords/' + b.dataset.kwDelete, { method: 'DELETE' }); status('관심 키워드를 삭제했습니다'); });
     else if (b.dataset.kwPool) { poolDays = Number(b.dataset.kwPool); void loadPool(); }
+    else if (b.id === 'kwPoolMore') { poolOpen = !poolOpen; renderPool(); }
     else if (b.id === 'kwRun') void search();
     else if (b.id === 'kwMore') void search(true);
     else if (b.id === 'kwLogout') void signOut();

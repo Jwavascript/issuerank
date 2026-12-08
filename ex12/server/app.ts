@@ -5,7 +5,7 @@ import { widgetRoute } from './routes/widget';
 import { bookmarksRoute } from './routes/bookmarks';
 import { foldersRoute } from './routes/folders';
 import { pushRoute } from './routes/push';
-import { keywordPoolRoute, keywordsRoute, timelineRoute } from './routes/keywords';
+import { analysisRoute, keywordPoolRoute, keywordsRoute, timelineRoute } from './routes/keywords';
 import type { KeywordStore } from './keyword-store';
 import { BAD_REQUEST } from './schemas';
 import type { Issue, Ranking, Widget } from './ranking';
@@ -51,6 +51,7 @@ export function createApp(store: Store, auth?: Auth, keywordStore?: KeywordStore
   app.route('/api/push/subscriptions', pushRoute(store)); // 아침 알림 구독(O5): 로그인 없이 기기 단위
   if (keywordStore) app.route('/api/timeline', timelineRoute(keywordStore));
   if (keywordStore) app.route('/api/keyword-pool', keywordPoolRoute(keywordStore)); // 키워드 풀(O15 A단계) — 로그인 없이
+  if (keywordStore) app.route('/api/analysis', analysisRoute(keywordStore)); // 키워드 해설(O15 B단계) — 로그인 없이 · 미리 만들어 둔 글만
   // JSON 검사와 저장소 접근보다 먼저 서버 세션을 검증한다.
   app.use('/api/*', async (c, next) => {
     if (!/^\/api\/(bookmarks|folders|keywords)(\/|$)/.test(c.req.path)) return next();

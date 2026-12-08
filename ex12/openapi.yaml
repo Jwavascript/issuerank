@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 이슈랭크 API
-  version: 0.9.0
+  version: 0.10.0
   description: 화면(index.html)과 홈 화면 위젯 · 인스타 카드 페이지(card.html)가 서버에 바라는 랭킹 · 위젯 · 카드 · 북마크 · 폴더 · 아침 알림 구독 API 계약.
 
 servers:
@@ -853,6 +853,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/KeywordPool' }
         '400': { description: days가7·30이 아님 }
+  /api/analysis:
+    get:
+      operationId: getKeywordBrief
+      summary: 키워드 해설글(O15 B단계)
+      description: 미리 만들어 둔 해설 한 편을 그대로 돌려준다. **이 경로에서 AI를 부르지 않는다**(생성은 npm run analyze). 아직 없거나 근거가 부족해 만들지 않은 키워드는 item이 null이며 200이다. 로그인 불필요·개인 자료 없음.
+      parameters:
+        - { name: keyword, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 40 }, description: 키워드(정규화해 찾는다) }
+        - { name: days, in: query, schema: { type: integer, enum: [7, 30], default: 30 }, description: KST 오늘까지의 기간 }
+      responses:
+        '200':
+          description: Cache-Control no-store. item이 null이면 "아직 없음"이고 조회 실패와 구분한다.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/KeywordBriefResponse' }
+        '400': { description: 키워드가 2~40자가 아니거나 days가 7·30이 아님 }
   /api/keywords:
     get:
       operationId: listKeywords
@@ -1073,6 +1088,69 @@ components:
         color: { type: integer, minimum: 0, maximum: 4 }
         alerts: { type: boolean }
         createdAt: { type: string, format: date-time }
+    KeywordBriefResponse:
+      type: object
+      required: [keyword, days, from, to, item]
+      properties:
+        keyword: { type: string, description: 요청한 표기 그대로 }
+        days: { type: integer, enum: [7, 30] }
+        from: { type: string, format: date }
+        to: { type: string, format: date, description: KST 오늘 }
+        item:
+          oneOf:
+            - { $ref: '#/components/schemas/KeywordBrief' }
+            - { type: 'null', description: 아직 만들어 둔 해설이 없음 }
+    KeywordBrief:
+      type: object
+      description: AI가 쓴 글 + 코드가 센 숫자. 글 칸의 항목마다 근거 사건 id가 1개 이상 있고, 없는 항목은 저장 전에 버려진다.
+      required: [createdAt, model, days, from, to, chars, stats, eventIds, headline, background, glossary, stages, issues, unconfirmed]
+      properties:
+        createdAt: { type: string, format: date-time }
+        model: { type: string, description: 이 글을 쓴 모델 }
+        days: { type: integer, enum: [7, 30] }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        chars: { type: integer, description: 사람이 읽는 글의 글자 수(목표 600~900) }
+        eventIds: { type: array, items: { type: string }, description: 글에 실제로 쓰인 근거 사건 id }
+        stats:
+          type: object
+          description: '**코드가 계산한 숫자**(AI 출력에서 받지 않는다). 추이 그래프는 제공하지 않는다.'
+          required: [days, events, sources, sections]
+          properties:
+            days: { type: integer, description: 근거 사건이 보도된 서로 다른 날 수 }
+            events: { type: integer, description: 근거 사건 수 }
+            sources: { type: integer, description: 서로 다른 출처 수 }
+            sections: { type: array, items: { type: string, enum: [pol, eco, soc, cul, wor, it] } }
+        headline: { $ref: '#/components/schemas/KeywordBriefCited' }
+        background:
+          type: array
+          maxItems: 3
+          items: { type: string }
+          description: 수집한 보도에 없는 일반 배경 설명. 근거 id가 없는 대신 숫자가 든 문장은 저장 전에 버려진다.
+        glossary:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            required: [term, plain]
+            properties:
+              term: { type: string }
+              plain: { type: string, description: 한 문장 풀이(숫자 없음) }
+        stages:
+          type: array
+          maxItems: 5
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/KeywordBriefCited' }
+              - { type: object, required: [label], properties: { label: { type: string, description: 단계 이름 } } }
+        issues: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/KeywordBriefCited' } }
+        unconfirmed: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/KeywordBriefCited' } }
+    KeywordBriefCited:
+      type: object
+      required: [text, eventIds]
+      properties:
+        text: { type: string }
+        eventIds: { type: array, minItems: 1, items: { type: string }, description: 근거 사건 id(타임라인 사건과 같은 id) }
     KeywordPool:
       type: object
       required: [days, from, to, total, items, events, taggedEvents, firstDate, lastDate, updatedAt]
@@ -1094,7 +1172,7 @@ components:
             required: [name, variants, days, events, maxArticleCount, sections, firstDate, lastDate]
             properties:
               name: { type: string, maxLength: 40, description: 가장 많이 쓰인 표기 }
-              variants: { type: array, items: { type: string, maxLength: 40 }, description: 한 항목으로 합쳐진 표기들(많이 쓰인 순) }
+              variants: { type: array, items: { type: string, maxLength: 40 }, description: 한 항목으로 합쳐진 같은 대상의 축약 표기들(맨 앞이 이름) }
               days: { type: integer, minimum: 2, description: 상위 이슈에 나타난 서로 다른 날 수 }
               events: { type: integer, minimum: 1 }
               maxArticleCount: { type: integer, description: 가장 큰 연관기사 수(합계 아님) }

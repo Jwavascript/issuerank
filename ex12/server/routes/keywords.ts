@@ -6,6 +6,7 @@ import type { KeywordStore } from '../keyword-store';
 import { keywordBaseline, publicKeyword } from '../keyword-store';
 import { buildTimeline, keywordName, parseTimeline } from '../timeline';
 import { buildPool, parsePool } from '../keyword-pool';
+import { parseBrief, publicBrief } from '../brief';
 import { BAD_REQUEST } from '../schemas';
 import { pushService } from '../push-config';
 
@@ -27,6 +28,19 @@ export function keywordPoolRoute(store: KeywordStore) {
     const query = parsePool(new URL(c.req.url).searchParams);
     if (!query) return c.json({ message: '기간은 7일 또는 30일만 선택할 수 있습니다' }, 400);
     return c.json(buildPool(await store.pool(query.from, query.to), query));
+  });
+  return route;
+}
+// 키워드 해설(O15 B단계 · AC-17-8): 미리 만들어 둔 글을 그대로 내려준다. **여기서 AI를 부르지 않는다**.
+// 로그인 없이 열람하고 개인 자료를 읽지 않는다. 아직 없으면 item: null(실패와 구분되게 200)
+export function analysisRoute(store: KeywordStore) {
+  const route = new Hono();
+  route.get('/', async c => {
+    c.header('Cache-Control', 'no-store');
+    const query = parseBrief(new URL(c.req.url).searchParams);
+    if (!query) return c.json({ message: '키워드(2~40자)와 기간(7일 또는 30일)을 입력해 주세요' }, 400);
+    const row = await store.brief(query.normalized, query.days);
+    return c.json({ keyword: query.keyword, days: query.days, from: query.from, to: query.to, item: row ? publicBrief(row) : null });
   });
   return route;
 }

@@ -1,13 +1,26 @@
+import type { BriefBody, BriefStats } from './brief';
 import type { PushPayload } from './push-config';
 import type { PoolSnapshot } from './keyword-pool';
+import type { SectionKey } from './ranking';
 import type { TimelineSnapshot } from './timeline';
 import { dayShift, kstDate, timelineEvents } from './timeline';
+
+/** 저장할 해설 한 편(O15 B단계). 추가 전용 · 불변이라 수정 함수는 두지 않는다 */
+export type BriefRow = {
+  id: string; keyword: string; normalized: string; days: number; from: string; to: string;
+  inputHash: string; model: string; body: BriefBody; eventIds: string[]; sections: SectionKey[];
+  stats: BriefStats; chars: number; inputTokens: number; outputTokens: number;
+};
+export type StoredBrief = BriefRow & { createdAt: string };
 
 export type SavedKeyword = { id: string; name: string; color: number; alerts: boolean; createdAt: string; enabledAt: string; baseline: string[] };
 export type KeywordDevice = { endpoint: string; morning: boolean; active: boolean };
 export type KeywordStore = {
   snapshot(from: string, to: string): Promise<TimelineSnapshot>;
   pool(from: string, to: string): Promise<PoolSnapshot>; // 키워드 풀(O15 A단계): 기간의 이슈 + 상위 5개 이슈의 terms
+  brief(normalized: string, days: number): Promise<StoredBrief | null>; // 해설 조회(O15 B단계): 그 키워드 · 기간의 **가장 최근** 1편, 없으면 null
+  hasBrief(id: string): Promise<boolean>;                               // 같은 입력으로 이미 만든 글이 있는지(있으면 AI를 부르지 않는다)
+  saveBrief(row: BriefRow): Promise<void>;                              // 넣기만 한다(같은 id면 아무것도 하지 않음)
   list(userId: string): Promise<SavedKeyword[]>;
   create(userId: string, name: string, baseline: string[]): Promise<SavedKeyword | 'duplicate' | 'full'>;
   update(userId: string, id: string, alerts: boolean, baseline: string[]): Promise<SavedKeyword | null>;
