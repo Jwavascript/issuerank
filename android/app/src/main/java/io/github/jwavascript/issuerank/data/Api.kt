@@ -125,6 +125,31 @@ class IssueRankApi(
     suspend fun deleteFolder(folderId: String): ApiResult<Unit> =
         call("DELETE", "/api/folders/" + Web.encodeURIComponent(folderId)) { }
 
+    // ── 키워드(O16 A단계). 풀 · 타임라인은 개인 자료를 쓰지 않는 공개 GET이라 쿠키를 보내지 않는다(위젯과 같은 규칙) ──
+
+    /** GET /api/keyword-pool?days=7|30 */
+    suspend fun keywordPool(days: Int): ApiResult<KeywordPool> =
+        call("GET", "/api/keyword-pool?days=" + Web.encodeURIComponent(days.toString()), session = false) { ApiJson.keywordPool(it.text) }
+
+    /** GET /api/timeline?q=…&from=…&to=…&order=…&mode=…[&cursor=] — 쿼리는 KeywordQuery가 만든다(순수 · 시험 가능) */
+    suspend fun timeline(query: KeywordQuery): ApiResult<TimelineResult> =
+        call("GET", "/api/timeline?" + query.search(), session = false) { ApiJson.timeline(it.text) }
+
+    suspend fun keywords(): ApiResult<List<SavedKeyword>> = call("GET", "/api/keywords") { ApiJson.savedKeywords(it.text) }
+
+    /** POST /api/keywords 201 — 이름은 부르는 쪽이 다듬은 값(KeywordRules.clean) */
+    suspend fun saveKeyword(name: String): ApiResult<SavedKeyword> =
+        call("POST", "/api/keywords", JSONObject().put("name", name)) { ApiJson.savedKeyword(it.text) }
+
+    /** PATCH /api/keywords/{id} 200 — 아침 알림 켜기 · 끄기 */
+    suspend fun setKeywordAlert(id: String, alerts: Boolean): ApiResult<SavedKeyword> = call(
+        "PATCH", "/api/keywords/" + Web.encodeURIComponent(id), JSONObject().put("alerts", alerts),
+    ) { ApiJson.savedKeyword(it.text) }
+
+    /** DELETE /api/keywords/{id} 204 */
+    suspend fun deleteKeyword(id: String): ApiResult<Unit> =
+        call("DELETE", "/api/keywords/" + Web.encodeURIComponent(id)) { }
+
     private suspend fun <T> call(
         method: String,
         path: String,
@@ -140,7 +165,8 @@ class IssueRankApi(
             add("User-Agent" to userAgent)
             add("Accept" to "application/json")
             if (body != null) add("Content-Type" to "application/json")
-            if (method == "POST" || method == "DELETE") add("Origin" to origin)
+            // 서버는 GET이 아닌 모든 요청에 같은 출처를 요구한다(bookmarks · folders · keywords routes) — PATCH도 포함
+            if (method != "GET") add("Origin" to origin)
             if (session) cookies.cookieHeader(origin)?.let { add("Cookie" to it) }
         }
         val request = HttpRequest(

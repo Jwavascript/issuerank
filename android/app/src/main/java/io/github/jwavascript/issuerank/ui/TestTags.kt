@@ -17,6 +17,7 @@ object TestTags {
     const val TAB_MAP = "tab-map"
     const val TAB_LIST = "tab-list"
     const val TAB_BOOKMARKS = "tab-bookmarks"
+    const val TAB_KEYWORDS = "tab-keywords"
     const val ACCOUNT = "account"
 
     // 날짜 줄(이슈맵 · 목록 공통)
@@ -35,6 +36,7 @@ object TestTags {
     const val VIEW_MAP = "view-map"
     const val VIEW_LIST = "view-list"
     const val VIEW_BOOKMARKS = "view-bookmarks"
+    const val VIEW_KEYWORDS = "view-keywords"
 
     // 이슈맵
     const val MAP = "map"
@@ -97,6 +99,41 @@ object TestTags {
     fun folderChip(id: String) = FOLDER_CHIP_PREFIX + id
     fun bookmarkGroup(index: Int) = BM_GROUP_PREFIX + index
     fun bookmarkMeta(issueId: String) = "bm-meta:$issueId"
+
+    // 키워드 화면(O16 A단계): 풀 · 검색 · 저장 목록 · 타임라인. id가 붙는 것 = 키워드 이름(고른 칩 · 풀 항목) · 사건 id · 저장 키워드 id
+    const val KW_TITLE = "kw-title"
+    const val KW_POOL = "kw-pool"
+    const val KW_POOL_STATUS = "kw-pool-status"
+    const val KW_INPUT = "kw-input"
+    const val KW_ADD = "kw-add"
+    const val KW_SELECTED = "kw-selected"
+    const val KW_RUN = "kw-run"
+    const val KW_SAVE = "kw-save"
+    const val KW_SETTINGS = "kw-settings"
+    const val KW_SETTINGS_TOGGLE = "kw-settings-toggle"
+    const val KW_ACCOUNT = "kw-account"
+    const val KW_LOGIN = "kw-login"
+    const val KW_SAVED = "kw-saved"
+    const val KW_DEVICE_NOTE = "kw-device-note"
+    const val KW_COVERAGE = "kw-coverage"
+    const val KW_STATUS = "kw-status"
+    const val KW_RESULTS = "kw-results"
+    const val KW_MORE = "kw-more"
+    const val KW_POOL_ITEM_PREFIX = "kw-pool-item:"
+    const val KW_CHIP_PREFIX = "kw-chip:"
+    const val KW_EVENT_PREFIX = "kw-event:"
+    const val KW_SAVED_ROW_PREFIX = "kw-saved-row:"
+    fun poolDays(days: Int) = "kw-pool-days:$days"
+    fun poolItem(name: String) = KW_POOL_ITEM_PREFIX + name
+    fun keywordChip(name: String) = KW_CHIP_PREFIX + name
+    fun keywordPeriod(days: Int) = "kw-period:$days"
+    fun keywordOrder(value: String) = "kw-order:$value"
+    fun keywordMode(value: String) = "kw-mode:$value"
+    fun keywordEvent(id: String) = KW_EVENT_PREFIX + id
+    fun keywordSources(id: String) = "kw-sources:$id"
+    fun savedKeywordRow(id: String) = KW_SAVED_ROW_PREFIX + id
+    fun keywordAlert(id: String) = "kw-alert:$id"
+    fun keywordDelete(id: String) = "kw-delete:$id"
 
     // 로그인 창(A4 — 늘 밝은 색)
     const val AUTH_DIALOG = "auth-dialog"

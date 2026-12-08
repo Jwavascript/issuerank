@@ -28,7 +28,7 @@ object AppRoutes {
     /** 위젯 줄 path와 같은 꼴(서버 buildWidget: /?issue={encodeURIComponent(id)}) */
     fun issuePath(id: String): String = "/?issue=" + Web.encodeURIComponent(id)
 
-    /** 경로가 없거나 /로 시작하지 않으면 첫 화면(이슈맵). 해시 = 화면(map · list · bookmarks, 그 밖 = 이슈맵), 쿼리 issue = 바로가기 */
+    /** 경로가 없거나 /로 시작하지 않으면 첫 화면(이슈맵). 해시 = 화면(map · list · bookmarks · keywords, 그 밖 = 이슈맵), 쿼리 issue = 바로가기 */
     fun parse(path: String?, today: String): AppRoute {
         if (path == null || !path.startsWith("/")) return AppRoute(View.MAP, null)
         val hashAt = path.indexOf('#')

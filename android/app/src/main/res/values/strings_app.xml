@@ -8,4 +8,7 @@
 
     <!-- 위젯 하단: 보여 주는 날짜가 KST 오늘이 아닐 때만(C20). 평소에는 updatedLabel 그대로 · muted -->
     <string name="widget_stale">지난 자료 · %1$s</string>
+
+    <!-- 키워드 알림 전달 안내(O16 A단계): 앱은 켜기/끄기만 서버에 보내고 전달은 웹푸시라 기기 연결이 웹에서 필요하다(웹에 없는 글) -->
+    <string name="kw_device_note">알림 받을 기기는 웹 이슈랭크에서 연결해 주세요. 앱은 켜기·끄기만 저장합니다.</string>
 </resources>

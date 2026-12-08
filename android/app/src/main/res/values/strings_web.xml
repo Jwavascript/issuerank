@@ -168,4 +168,88 @@
 
     <!-- 홈 화면 위젯 실패 안내(widget.js 97 — 받지 못했고 캐시도 없을 때, C9) -->
     <string name="widget_fail">불러오지 못했습니다</string>
+
+    <!-- 키워드 탭(index.html 453 — 보기 전환 세 번째 단추) -->
+    <string name="kw_tab">키워드</string>
+
+    <!-- 키워드 화면 머리(keywords.js 21) -->
+    <string name="kw_title">관심 키워드 타임라인</string>
+    <string name="kw_intro">최근 주요 뉴스에서 뽑은 키워드를 고르거나, 직접 검색해 주요 보도를 시간순으로 확인하세요.</string>
+
+    <!-- 키워드 풀(keywords.js 22~26 · 89~110) -->
+    <string name="kw_pool_title">최근 주요 뉴스 키워드</string>
+    <string name="kw_pool_period">키워드 집계 기간</string>
+    <string name="kw_pool_note">이슈랭크가 수집한 뉴스의 랭킹에서 뽑은 키워드입니다. 수집한 날 기준으로 여러 날 오른 것만 보여 줍니다.</string>
+    <string name="kw_pool_meta">%1$d일 랭킹 · 사건 %2$d건 · %3$s</string>
+    <string name="kw_pool_loading">키워드를 불러오고 있습니다…</string>
+    <string name="kw_pool_count">최근 %1$d일에 여러 날 랭킹에 오른 키워드 %2$d개</string>
+    <string name="kw_pool_no_news">아직 저장된 뉴스가 없습니다.</string>
+    <string name="kw_pool_no_issues">최근 %1$d일에 저장된 이슈가 없습니다. 저장된 보도는 %2$s ~ %3$s입니다.</string>
+    <string name="kw_pool_no_terms">최근 %1$d일 이슈에는 아직 키워드가 붙어 있지 않습니다. 검색창으로 직접 찾아 주세요.</string>
+    <string name="kw_pool_single_day">최근 %1$d일에 여러 날 이어 랭킹에 오른 키워드가 없습니다. 기간을 넓히거나 직접 검색해 주세요.</string>
+    <string name="kw_pool_fail">키워드를 불러오지 못했습니다</string>
+    <string name="kw_pool_retry">기간 단추로 다시 시도해 주세요.</string>
+
+    <!-- 키워드 고르기 · 검색 조건(keywords.js 27~34) -->
+    <string name="kw_input_hint">기업·인물·주제 검색</string>
+    <string name="kw_add">키워드 추가</string>
+    <string name="kw_selected">선택한 키워드</string>
+    <string name="kw_select_note">최대 3개를 함께 봅니다. 키워드를 누르면 비교에서 빠지며 관심 저장은 유지됩니다.</string>
+    <string name="kw_period_label">기간</string>
+    <string name="kw_order_label">순서</string>
+    <string name="kw_mode_label">보기</string>
+    <string name="kw_period_7">최근 7일</string>
+    <string name="kw_period_30">최근 30일</string>
+    <string name="kw_period_90">최근 90일</string>
+    <string name="kw_order_desc">최신순</string>
+    <string name="kw_order_asc">오래된 순</string>
+    <string name="kw_mode_major">주요 보도</string>
+    <string name="kw_mode_all">관련 보도 전체</string>
+    <string name="kw_search">검색</string>
+    <string name="kw_save_selected">선택한 키워드 저장</string>
+    <string name="kw_search_note">이슈랭크가 수집한 뉴스에서 검색합니다. 보도일 기준이며 실제 사건 발생일과 다를 수 있습니다. 뉴스 제공에는 지연이 있습니다.</string>
+
+    <!-- 관심 키워드 · 알림 설정(keywords.js 36~39 · 45~47) -->
+    <string name="kw_settings">관심 키워드 · 알림 설정</string>
+    <string name="kw_saved_note">저장 최대 5개 · 알림을 켠 뒤 새로 수집한 주요 보도를 아침에 한 번 모아 보냅니다. 의미가 모호한 사건은 별도로 표시합니다.</string>
+    <string name="kw_alerts">아침 알림</string>
+    <string name="kw_account">%1$s의 관심 키워드</string>
+    <string name="kw_login_note">관심 키워드를 저장하려면 %1$s해 주세요.</string>
+
+    <!-- 타임라인 결과(keywords.js 41 · 59~64 · 71~86) -->
+    <string name="kw_reported">%1$s 보도</string>
+    <string name="kw_reason_default">관련 보도</string>
+    <string name="kw_sources">출처 · 원문 %1$d건</string>
+    <string name="kw_more_desc">이전 보도 더 보기</string>
+    <string name="kw_more_asc">다음 보도 더 보기</string>
+    <string name="kw_results_note">요약은 AI가 생성했습니다. 출처와 원문을 함께 확인해 주세요. 같은 URL 또는 보도일·제목·설명문이 동일한 보도만 수집 날짜를 넘어 묶습니다.</string>
+    <string name="kw_coverage">저장된 보도 %1$s ~ %2$s</string>
+    <string name="kw_updated">· 마지막 갱신 %1$s</string>
+
+    <!-- 상태 글(keywords.js 52~57 · 65~87) -->
+    <string name="kw_prompt">키워드를 고르거나 검색해 주세요</string>
+    <string name="kw_need_terms">검색할 키워드를 추가해 주세요</string>
+    <string name="kw_searching">뉴스를 찾고 있습니다…</string>
+    <string name="kw_name_rule">키워드는 2~40자로 입력해 주세요</string>
+    <string name="kw_duplicate">이미 선택한 키워드입니다</string>
+    <string name="kw_max_terms">키워드는 최대 3개까지 함께 볼 수 있습니다</string>
+    <string name="kw_total_major">주요 기준에 따른 %1$d건 중 %2$d건 표시</string>
+    <string name="kw_total_all">관련 보도 %1$d건 중 %2$d건 표시</string>
+    <string name="kw_no_major">관련 보도는 있지만 주요 보도 기준에 맞는 항목은 없습니다. 관련 보도 전체로 바꿔 보세요.</string>
+    <string name="kw_no_match">수집한 뉴스에서 일치하는 결과가 없습니다.</string>
+    <string name="kw_before_first">저장 시작일 이전의 뉴스는 포함되지 않습니다.</string>
+    <string name="kw_failed_collections">기간 주변 수집 실패(%1$s)로 일부 뉴스가 빠질 수 있습니다.</string>
+    <string name="kw_search_fail">뉴스를 불러오지 못했습니다</string>
+    <string name="kw_search_retry">검색 버튼으로 다시 시도해 주세요.</string>
+
+    <!-- 관심 키워드 저장 · 삭제 · 알림 토글 결과 글(keywords.js 143~170) -->
+    <string name="kw_deleted">관심 키워드를 삭제했습니다</string>
+    <string name="kw_already_saved">선택한 키워드는 이미 저장되어 있습니다</string>
+    <string name="kw_add_first">검색할 키워드를 먼저 추가해 주세요</string>
+    <string name="kw_save_max">관심 키워드는 최대 5개까지 저장할 수 있습니다</string>
+    <string name="kw_save_done">관심 키워드를 저장했습니다. 설정에서 아침 알림을 켤 수 있습니다.</string>
+    <string name="kw_alerts_on">새로 수집한 주요 보도부터 알립니다. 이 기기 연결 상태도 확인해 주세요.</string>
+    <string name="kw_alerts_off">키워드 알림을 껐습니다</string>
+    <string name="kw_saved_fail">관심 키워드를 불러오지 못했습니다</string>
+    <string name="kw_mutate_fail">설정을 저장하지 못했습니다</string>
 </resources>

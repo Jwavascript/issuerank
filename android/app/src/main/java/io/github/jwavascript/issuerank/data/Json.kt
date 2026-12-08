@@ -32,6 +32,9 @@ internal fun JSONObject.int(key: String): Int {
     return d.toInt()
 }
 
+/** 참 · 거짓만(JS `typeof x === 'boolean'`). 0 · 1 · "true" 같은 값은 거절 */
+internal fun JSONObject.bool(key: String): Boolean = (if (isNull(key)) null else opt(key)) as? Boolean ?: bad(key)
+
 internal fun JSONObject.objOrNull(key: String): JSONObject? = if (isNull(key)) null else opt(key) as? JSONObject
 
 internal fun JSONObject.obj(key: String): JSONObject = objOrNull(key) ?: bad(key)
@@ -45,5 +48,8 @@ internal fun JSONArray.objAt(i: Int): JSONObject = opt(i) as? JSONObject ?: bad(
 internal fun JSONArray.strAt(i: Int): String = opt(i) as? String ?: bad("[$i]")
 
 internal fun <T> JSONArray.mapObjects(block: (JSONObject) -> T): List<T> = List(length()) { block(objAt(it)) }
+
+/** 문자열 배열(한 칸이라도 문자열이 아니면 거절) */
+internal fun JSONObject.strings(key: String): List<String> = arr(key).let { a -> List(a.length()) { a.strAt(it) } }
 
 internal fun bad(field: String): Nothing = throw BadResponseException(field)

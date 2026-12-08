@@ -2,7 +2,9 @@ package io.github.jwavascript.issuerank.data
 
 import java.time.Clock
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 
 /** 날짜 규칙(KST = UTC+9 고정, 웹 · 서버 kstToday와 같은 계산). 날짜 글은 strings_web.xml 꼴로 */
 object KstDate {
@@ -44,6 +46,16 @@ object KstDate {
     }
 
     /** 662 timeAgo(savedAt) → "방금" · "n분 전" · "n시간 전" · "n일 전"(Math.round = 반올림 위로) */
+    /**
+     * ISO 8601 시각(Z · +09:00 아무 것이나) → KST "10.18 오전 6:27". 형식이 틀리면 null.
+     * 랭킹 updatedAt은 서버가 이미 KST(+09:00)로 주지만 **키워드 풀 · 타임라인 updatedAt은 UTC(Z)** 라서
+     * [fmtUpdated]에 그대로 넣으면 9시간 틀린다(웹은 toLocaleString이 옮겨 줌).
+     */
+    fun fmtMoment(iso: String, s: Strings): String? {
+        val at = try { OffsetDateTime.parse(iso) } catch (e: DateTimeParseException) { return null }
+        return fmtUpdated(at.withOffsetSameInstant(OFFSET).toLocalDateTime().toString(), s)
+    }
+
     fun timeAgo(savedAt: String, nowMs: Long, s: Strings): String {
         val then = ApiJson.savedAtMillis(savedAt) ?: return ""
         val m = Math.round((nowMs - then) / 60e3)

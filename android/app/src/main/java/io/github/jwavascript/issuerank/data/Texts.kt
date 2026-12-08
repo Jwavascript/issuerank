@@ -32,7 +32,24 @@ enum class Str {
     GOOGLE_NOT_LINKED, GOOGLE_FAILED, TOAST_BM_LOGIN, TOAST_SAVED, TOAST_VIEW_BOOKMARKS,
     TOAST_UNSAVED, TOAST_UNDO, TOAST_FOLDER_DELETED, TOAST_ISSUE_NOT_FOUND, TOAST_SESSION_FAILED,
     TOAST_SIGNED_IN, TOAST_SIGNED_OUT, TOAST_SIGN_OUT_FAILED, SHARE_ISSUE_TEXT, SHARE_SITE_TEXT,
-    OFFLINE_TITLE, OFFLINE_NOTE, RETRY, WIDGET_FAIL;
+    OFFLINE_TITLE, OFFLINE_NOTE, RETRY, WIDGET_FAIL,
+
+    // 키워드 화면(O16 A단계 — keywords.js 문구)
+    KW_TAB, KW_TITLE, KW_INTRO, KW_POOL_TITLE, KW_POOL_PERIOD,
+    KW_POOL_NOTE, KW_POOL_META, KW_POOL_LOADING, KW_POOL_COUNT, KW_POOL_NO_NEWS,
+    KW_POOL_NO_ISSUES, KW_POOL_NO_TERMS, KW_POOL_SINGLE_DAY, KW_POOL_FAIL, KW_POOL_RETRY,
+    KW_INPUT_HINT, KW_ADD, KW_SELECTED, KW_SELECT_NOTE, KW_PERIOD_LABEL,
+    KW_ORDER_LABEL, KW_MODE_LABEL, KW_PERIOD_7, KW_PERIOD_30, KW_PERIOD_90,
+    KW_ORDER_DESC, KW_ORDER_ASC, KW_MODE_MAJOR, KW_MODE_ALL, KW_SEARCH,
+    KW_SAVE_SELECTED, KW_SEARCH_NOTE, KW_SETTINGS, KW_SAVED_NOTE, KW_ALERTS,
+    KW_ACCOUNT, KW_LOGIN_NOTE, KW_REPORTED, KW_REASON_DEFAULT, KW_SOURCES,
+    KW_MORE_DESC, KW_MORE_ASC, KW_RESULTS_NOTE, KW_COVERAGE, KW_UPDATED,
+    KW_PROMPT, KW_NEED_TERMS, KW_SEARCHING, KW_NAME_RULE, KW_DUPLICATE,
+    KW_MAX_TERMS, KW_TOTAL_MAJOR, KW_TOTAL_ALL, KW_NO_MAJOR, KW_NO_MATCH,
+    KW_BEFORE_FIRST, KW_FAILED_COLLECTIONS, KW_SEARCH_FAIL, KW_SEARCH_RETRY,
+
+    KW_DELETED, KW_ALREADY_SAVED, KW_ADD_FIRST, KW_SAVE_MAX, KW_SAVE_DONE,
+    KW_ALERTS_ON, KW_ALERTS_OFF, KW_SAVED_FAIL, KW_MUTATE_FAIL;
 
     /** 리소스 이름(strings_web.xml) */
     val resName: String get() = name.lowercase()
@@ -48,8 +65,14 @@ sealed interface Msg {
     data class Res(val key: Str, val args: List<Any> = emptyList()) : Msg
     data class Server(val text: String) : Msg
 
+    /**
+     * 자리 표시에 넣을 시각(ISO 8601) — 글로 만들 때 KST "10.18 오전 6:27"으로 바뀐다.
+     * 키워드 풀 · 타임라인의 updatedAt은 UTC(Z)로 오므로 화면이 아니라 여기서 한 번만 옮긴다([KstDate.fmtMoment]).
+     */
+    data class At(val iso: String)
+
     fun text(strings: Strings): String = when (this) {
-        is Res -> strings.get(key, *args.toTypedArray())
+        is Res -> strings.get(key, *args.map { if (it is At) KstDate.fmtMoment(it.iso, strings) ?: it.iso else it }.toTypedArray())
         is Server -> text
     }
 }

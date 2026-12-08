@@ -176,6 +176,8 @@ class ThemeContrastTest {
             need("M3 onPrimaryContainer · onSecondaryContainer/hover", text, hover)
             val error = (if (c === dark) darkColorScheme() else lightColorScheme()).error.toArgb()
             need("M3 error/surface", error, surface)
+            // 키워드 화면 상태 줄의 오류 글(웹 .kw-error #b42318 자리 — 앱은 화면 바탕 bg 위에도 온다, O16)
+            need("M3 error/bg", error, bg)
         }
         assertEquals(emptyList<String>(), failing)
     }

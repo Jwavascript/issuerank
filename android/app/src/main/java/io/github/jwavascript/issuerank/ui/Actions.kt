@@ -4,6 +4,9 @@ import android.content.Context
 import io.github.jwavascript.issuerank.AppGraph
 import io.github.jwavascript.issuerank.MainViewModel
 import io.github.jwavascript.issuerank.data.Issue
+import io.github.jwavascript.issuerank.data.KeywordMode
+import io.github.jwavascript.issuerank.data.KeywordOrder
+import io.github.jwavascript.issuerank.data.KeywordPeriod
 import io.github.jwavascript.issuerank.data.SectionKey
 import io.github.jwavascript.issuerank.data.Share
 import io.github.jwavascript.issuerank.data.View
@@ -60,6 +63,22 @@ interface ScreenActions {
     fun requestFolderDelete(folderId: String) {}
     fun confirmFolderDelete() {}
     fun cancelFolderDelete() {}
+
+    // 키워드 화면(O16 A단계): 풀 기간 · 키워드 고르기 · 검색 조건 · 더 보기 · 관심 키워드(저장 · 알림 · 삭제)
+    fun setPoolDays(days: Int) {}
+    fun setKeywordInput(value: String) {}
+    fun submitKeyword() {}
+    fun toggleKeyword(name: String) {}
+    fun removeKeyword(name: String) {}
+    fun setKeywordPeriod(period: KeywordPeriod) {}
+    fun setKeywordOrder(order: KeywordOrder) {}
+    fun setKeywordMode(mode: KeywordMode) {}
+    fun runKeywordSearch() {}
+    fun loadMoreKeywordNews() {}
+    fun saveSelectedKeywords() {}
+    fun setKeywordAlert(id: String, alerts: Boolean) {}
+    fun deleteSavedKeyword(id: String) {}
+    fun toggleKeywordSettings() {}
 }
 
 object PreviewActions : ScreenActions
@@ -108,4 +127,19 @@ class AppActions(private val vm: MainViewModel, private val context: Context) : 
     override fun requestFolderDelete(folderId: String) = vm.requestFolderDelete(folderId)
     override fun confirmFolderDelete() = vm.confirmFolderDelete()
     override fun cancelFolderDelete() = vm.cancelFolderDelete()
+
+    override fun setPoolDays(days: Int) = vm.setPoolDays(days)
+    override fun setKeywordInput(value: String) = vm.setKeywordInput(value)
+    override fun submitKeyword() = vm.submitKeyword()
+    override fun toggleKeyword(name: String) = vm.toggleKeyword(name)
+    override fun removeKeyword(name: String) = vm.removeKeyword(name)
+    override fun setKeywordPeriod(period: KeywordPeriod) = vm.setKeywordPeriod(period)
+    override fun setKeywordOrder(order: KeywordOrder) = vm.setKeywordOrder(order)
+    override fun setKeywordMode(mode: KeywordMode) = vm.setKeywordMode(mode)
+    override fun runKeywordSearch() = vm.runKeywordSearch()
+    override fun loadMoreKeywordNews() = vm.loadMoreKeywordNews()
+    override fun saveSelectedKeywords() = vm.saveSelectedKeywords()
+    override fun setKeywordAlert(id: String, alerts: Boolean) = vm.setKeywordAlert(id, alerts)
+    override fun deleteSavedKeyword(id: String) = vm.deleteSavedKeyword(id)
+    override fun toggleKeywordSettings() = vm.toggleKeywordSettings()
 }

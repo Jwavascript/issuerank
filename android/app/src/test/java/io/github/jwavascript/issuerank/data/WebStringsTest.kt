@@ -18,11 +18,20 @@ class WebStringsTest {
     private val web: String by lazy { read(SOURCES) }
 
     companion object {
-        /** 대조 원본(C9: 위젯 실패 안내 "불러오지 못했습니다"는 widget.js에만 있어 widget.js · widget.html을 더함) */
-        val SOURCES = listOf("ex12/public/index.html", "ex12/public/offline.html", "ex12/public/widget.js", "ex12/public/widget.html")
+        /**
+         * 대조 원본(C9: 위젯 실패 안내 "불러오지 못했습니다"는 widget.js에만 있어 widget.js · widget.html을 더함.
+         * O16: 키워드 화면 문구의 원본은 keywords.js라 그것도 더함 — 같은 처리)
+         */
+        val SOURCES = listOf(
+            "ex12/public/index.html", "ex12/public/offline.html",
+            "ex12/public/widget.js", "ex12/public/widget.html", "ex12/public/keywords.js",
+        )
 
         /** 위젯 문구(widget.js) — 그 밖 문구는 처음 원본(index · offline)에만 대조해도 그대로 통과해야 함 */
         val WIDGET_KEYS = setOf(Str.WIDGET_FAIL)
+
+        /** 키워드 화면 문구(O16) — 원본은 keywords.js(KW_TAB만 index.html의 탭 글) */
+        val KEYWORD_KEYS: Set<Str> = Str.entries.filter { it.name.startsWith("KW_") }.toSet()
     }
 
     private fun missingFragments(values: Map<String, String>, text: String): List<String> = values.flatMap { (name, value) ->
@@ -45,14 +54,29 @@ class WebStringsTest {
     }
 
     @Test
-    fun nonWidgetStrings_stillMatchTheFirstTwoPagesAlone() {
-        // 원본을 넓힌 것(C9)이 기존 133개 대조를 느슨하게 만들지 않았는지: 위젯 문구 말고는 index · offline만으로도 차이 0
+    fun originalStrings_stillMatchTheFirstTwoPagesAlone() {
+        // 원본을 넓힌 것(C9 위젯 · O16 키워드)이 기존 133개 대조를 느슨하게 만들지 않았는지: 그 둘 말고는 index · offline만으로도 차이 0
         val widgetNames = WIDGET_KEYS.map { it.resName }.toSet()
-        val values = XmlStrings.values.filterKeys { it !in widgetNames }
+        val added = widgetNames + KEYWORD_KEYS.map { it.resName }
+        val values = XmlStrings.values.filterKeys { it !in added }
         assertEquals(133, values.size)
         assertEquals(emptyList<String>(), missingFragments(values, read(SOURCES.take(2))))
         // 위젯 문구는 처음 원본에 없음(그래서 widget.js를 더함)
         assertEquals(WIDGET_KEYS.size, missingFragments(XmlStrings.values.filterKeys { it in widgetNames }, read(SOURCES.take(2))).size)
+    }
+
+    @Test
+    fun keywordStringsAreKeywordsJsTextVerbatim() {
+        // 키워드 문구는 keywords.js(+ 탭 글은 index.html)에 그대로 있고, keywords.js 없이는 대조되지 않는다(원본을 넓힌 이유)
+        val keywordNames = KEYWORD_KEYS.map { it.resName }.toSet()
+        val values = XmlStrings.values.filterKeys { it in keywordNames }
+        assertEquals(68, values.size)
+        assertEquals(emptyList<String>(), missingFragments(values, read(listOf(SOURCES[0], SOURCES[4]))))
+        assertTrue(missingFragments(values, read(SOURCES.take(2))).isNotEmpty())
+        // 자리 표시가 없는 긴 문구 몇 개는 통째로
+        for (key in listOf(Str.KW_INTRO, Str.KW_POOL_NOTE, Str.KW_SELECT_NOTE, Str.KW_SAVED_NOTE, Str.KW_NO_MAJOR, Str.KW_RESULTS_NOTE)) {
+            assertTrue(key.name, XmlStrings[key] in web)
+        }
     }
 
     @Test
@@ -87,10 +111,15 @@ class WebStringsTest {
 
     @Test
     fun excludedTopicsAreNotHere() {
-        // 알림 · 설치 · /card · /widget 안내 · Analytics 문구는 앱 v1에 없음
-        for (word in listOf("알림", "앱 설치", "카드를", "위젯", "Analytics", "링크를 복사")) {
+        // 설치 · /card · /widget 안내 · Analytics · 복사 문구는 앱에 없음
+        for (word in listOf("앱 설치", "카드를", "위젯", "Analytics", "링크를 복사")) {
             assertTrue(word, XmlStrings.values.values.none { word in it })
         }
+        // '알림'은 앱 v1에 없었지만 O16에서 키워드 알림 켜기/끄기가 생겼다 — 아래 다섯 문구에만 있다(전달은 웹 기기 연결 — strings_app)
+        assertEquals(
+            setOf("kw_settings", "kw_saved_note", "kw_alerts", "kw_save_done", "kw_alerts_off"),
+            XmlStrings.values.filterValues { "알림" in it }.keys,
+        )
     }
 
     @Test

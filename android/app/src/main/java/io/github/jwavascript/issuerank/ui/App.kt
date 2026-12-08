@@ -97,7 +97,7 @@ fun IssueRankApp(vm: MainViewModel) {
 }
 
 /**
- * 화면 전체(상태만 받음 — 미리보기 · 시험 공용): 머리 + 탭 내용(이슈맵 · 목록 · 북마크) + 토스트 + 상세 창.
+ * 화면 전체(상태만 받음 — 미리보기 · 시험 공용): 머리 + 탭 내용(이슈맵 · 목록 · 북마크 · 키워드) + 토스트 + 상세 창.
  * edge-to-edge: 머리 = 상태 표시줄 아래, 가로 = 안전 영역, 내용 끝 = 내비게이션 막대 위. 폭 구간 = 안전 영역 안 폭(dp 내림), 높이 = 창 − 시스템 막대(웹 100vh).
  */
 @Composable
@@ -117,6 +117,7 @@ fun IssueRankScreen(state: UiState, actions: ScreenActions, snackbar: SnackbarHo
                 View.MAP -> MapScreen(state, bp, viewportHeight, actions, body)
                 View.LIST -> ListScreen(state, bp, actions, body)
                 View.BOOKMARKS -> BookmarksScreen(state, bp, actions, body)
+                View.KEYWORDS -> KeywordsScreen(state, bp, actions, body)
             }
         }
         // 토스트는 맨 위 층(웹 z-index 70 > 상세 50): 상세 창이 열려 있으면 창 안에서 보임(IssueDetailSheet)
@@ -197,6 +198,17 @@ private fun BookmarksScreen(state: UiState, bp: Breakpoints, actions: ScreenActi
     val pane = str(Str.BOOKMARKS)
     Column(modifier.verticalScroll(rememberScrollState()).semantics { paneTitle = pane }.testTag(TestTags.VIEW_BOOKMARKS)) {
         Wrap(WRAP.dp, bp) { BookmarksContent(state, bp, actions) }
+        SiteFooter(actions)
+        BottomInset()
+    }
+}
+
+/** 키워드 화면(웹 view-keywords): KeywordsContent + 맨 아래. 날짜 줄 없음(웹 contextWrap.hidden) */
+@Composable
+private fun KeywordsScreen(state: UiState, bp: Breakpoints, actions: ScreenActions, modifier: Modifier) {
+    val pane = str(Str.KW_TAB)
+    Column(modifier.verticalScroll(rememberScrollState()).semantics { paneTitle = pane }.testTag(TestTags.VIEW_KEYWORDS)) {
+        Wrap(WRAP.dp, bp) { KeywordsContent(state, bp, actions) }
         SiteFooter(actions)
         BottomInset()
     }

@@ -77,7 +77,7 @@ class IssueRankApiTest {
         a.rankings()
         a.signOut()
         for (r in t.requests) {
-            val writes = r.method == "POST" || r.method == "DELETE"
+            val writes = r.method != "GET" // 제품 규칙과 같은 글(PATCH도 포함 — 아래 키워드 시험)
             assertEquals("$r Origin", if (writes) "http://127.0.0.1:3100" else null, r.header("Origin"))
             assertEquals("$r Content-Type", if (r.body != null) "application/json" else null, r.header("Content-Type"))
             assertEquals("issuerank-android/1.0.0-test", r.header("User-Agent"))
@@ -106,6 +106,59 @@ class IssueRankApiTest {
         assertNull(t.requests[0].header("Cookie"))
         assertTrue(t.requests.drop(1).all { it.header("Cookie") == "better-auth.session_token=test-only-session.sig" })
         assertNull(cookies.cookieHeader(base)) // 로그아웃 = 로컬 삭제
+    }
+
+    /** 키워드 경로(O16 검증표 줄 5): PATCH도 Origin · 공개 두 경로는 쿠키 없이 · 키워드 이름은 쿼리에서 인코딩 */
+    @Test
+    fun keywordRoutes_patchCarriesOrigin_publicPathsSendNoCookie_namesAreEncoded() = runTest {
+        val t = FakeTransport { r ->
+            when {
+                r.url.contains("/api/keyword-pool") -> json(200, fixture("keyword-pool.json"))
+                r.url.contains("/api/timeline") -> json(200, fixture("timeline.json"))
+                r.method == "DELETE" -> empty(204)
+                r.method == "GET" && r.url.endsWith("/api/keywords") -> json(200, fixture("keywords.json"))
+                r.url.contains("sign-in/email") -> json(200, fixture("auth-sign-in.json"), "Set-Cookie" to signedIn)
+                else -> json(200, """{"id":"k1","name":"반도체 수출","color":0,"alerts":true,"createdAt":"2026-12-07T09:00:00.000Z"}""")
+            }
+        }
+        val a = api(t)
+        a.signInEmail("app.user@example.invalid", "test-only-password")
+        a.keywordPool(7)
+        a.timeline(KeywordRules.query(listOf("반도체 수출", "AI"), KeywordPeriod.MONTH, KeywordOrder.ASC, KeywordMode.ALL, "2026-12-07", "c1|ev-2"))
+        a.keywords()
+        a.saveKeyword("반도체 수출")
+        a.setKeywordAlert("k1", true)
+        a.deleteKeyword("k1")
+        assertEquals(
+            listOf(
+                "POST /api/auth/sign-in/email",
+                "GET /api/keyword-pool?days=7",
+                "GET /api/timeline?q=%EB%B0%98%EB%8F%84%EC%B2%B4%20%EC%88%98%EC%B6%9C&q=AI&from=2026-11-08&to=2026-12-07&order=asc&mode=all&cursor=c1%7Cev-2",
+                "GET /api/keywords",
+                "POST /api/keywords",
+                "PATCH /api/keywords/k1",
+                "DELETE /api/keywords/k1",
+            ),
+            t.requests.map { "${it.method} ${it.url.removePrefix(base)}" },
+        )
+        val keyword = t.requests.drop(1)
+        // 로그인한 뒤에도 공개 두 경로에는 쿠키를 보내지 않는다(개인 자료를 쓰지 않음 — 위젯과 같은 규칙)
+        for (r in keyword.take(2)) {
+            assertNull("$r Cookie", r.header("Cookie"))
+            assertNull("$r Origin", r.header("Origin"))
+        }
+        for (r in keyword.drop(2)) assertEquals("$r Cookie", "better-auth.session_token=test-only-session.sig", r.header("Cookie"))
+        // GET이 아닌 세 요청(저장 · 알림 · 삭제)에는 Origin, 본문이 있으면 Content-Type
+        for (r in keyword.drop(3)) assertEquals("$r Origin", "http://127.0.0.1:3100", r.header("Origin"))
+        assertNull(keyword[2].header("Origin")) // GET /api/keywords
+        assertEquals("application/json", keyword[4].header("Content-Type")) // PATCH 본문
+        assertEquals(setOf("name"), keyword[3].bodyJson().keyNames())
+        assertEquals("반도체 수출", keyword[3].bodyJson().getString("name"))
+        assertEquals(true, keyword[4].bodyJson().getBoolean("alerts"))
+        assertNull(keyword[5].body) // DELETE 본문 없음
+        // 이름 · id가 길에 들어가면 encodeURIComponent(경로 조각과 같은 규칙)
+        api(t).deleteKeyword("k/1 2")
+        assertEquals("$base/api/keywords/k%2F1%202", t.last.url)
     }
 
     @Test

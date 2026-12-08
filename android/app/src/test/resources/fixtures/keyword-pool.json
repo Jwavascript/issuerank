@@ -1,0 +1,43 @@
+{
+  "days": 30,
+  "from": "2026-11-08",
+  "to": "2026-12-07",
+  "total": 3,
+  "events": 420,
+  "taggedEvents": 311,
+  "firstDate": "2026-10-07",
+  "lastDate": "2026-12-07",
+  "updatedAt": "2026-12-07T04:31:27.000Z",
+  "items": [
+    {
+      "name": "반도체 수출",
+      "variants": ["반도체 수출", "반도체수출"],
+      "days": 7,
+      "events": 11,
+      "maxArticleCount": 184,
+      "sections": ["eco", "it"],
+      "firstDate": "2026-11-12",
+      "lastDate": "2026-12-06"
+    },
+    {
+      "name": "국회 본회의",
+      "variants": ["국회 본회의"],
+      "days": 4,
+      "events": 5,
+      "maxArticleCount": 97,
+      "sections": ["pol"],
+      "firstDate": "2026-11-20",
+      "lastDate": "2026-12-01"
+    },
+    {
+      "name": "집중호우",
+      "variants": ["집중호우", "호우 특보"],
+      "days": 2,
+      "events": 2,
+      "maxArticleCount": 42,
+      "sections": ["soc", "new"],
+      "firstDate": "2026-11-09",
+      "lastDate": "2026-11-10"
+    }
+  ]
+}

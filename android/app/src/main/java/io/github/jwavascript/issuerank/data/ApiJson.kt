@@ -98,6 +98,81 @@ object ApiJson {
 
     private fun folder(o: JSONObject) = Folder(o.str("id"), o.str("name"), o.int("count"))
 
+    // ── 키워드(O16 A단계 · openapi KeywordPool · TimelineResult · SavedKeyword) ──
+
+    /** GET /api/keyword-pool 200. 모르는 섹션 키는 버린다(ranking과 같은 규칙 — 웹은 키를 그대로 보이지만 앱 문구는 키 목록이 고정) */
+    fun keywordPool(text: String): KeywordPool {
+        val o = jsonObject(text)
+        return KeywordPool(
+            days = o.int("days").also { if (it <= 0) bad("days") },
+            from = o.str("from").also { if (!isIsoDate(it)) bad("from") },
+            to = o.str("to").also { if (!isIsoDate(it)) bad("to") },
+            total = o.int("total").also { if (it < 0) bad("total") },
+            items = o.arr("items").mapObjects(::poolKeyword),
+            events = o.int("events").also { if (it < 0) bad("events") },
+            taggedEvents = o.int("taggedEvents").also { if (it < 0) bad("taggedEvents") },
+            firstDate = o.strOrNull("firstDate")?.also { if (!isIsoDate(it)) bad("firstDate") },
+            lastDate = o.strOrNull("lastDate")?.also { if (!isIsoDate(it)) bad("lastDate") },
+            updatedAt = o.strOrNull("updatedAt")?.also { if (!DATE_TIME.matches(it)) bad("updatedAt") },
+        )
+    }
+
+    private fun poolKeyword(o: JSONObject) = PoolKeyword(
+        name = o.str("name"),
+        variants = o.strings("variants"),
+        days = o.int("days").also { if (it < 1) bad("days") },
+        events = o.int("events").also { if (it < 1) bad("events") },
+        maxArticleCount = o.int("maxArticleCount").also { if (it < 0) bad("maxArticleCount") },
+        sections = o.strings("sections").mapNotNull(SectionKey::of),
+        firstDate = o.str("firstDate").also { if (!isIsoDate(it)) bad("firstDate") },
+        lastDate = o.str("lastDate").also { if (!isIsoDate(it)) bad("lastDate") },
+    )
+
+    /** GET /api/timeline 200 */
+    fun timeline(text: String): TimelineResult {
+        val o = jsonObject(text)
+        return TimelineResult(
+            items = o.arr("items").mapObjects(::timelineEvent),
+            nextCursor = o.strOrNull("nextCursor"),
+            total = o.int("total").also { if (it < 0) bad("total") },
+            relatedCount = o.int("relatedCount").also { if (it < 0) bad("relatedCount") },
+            firstDate = o.strOrNull("firstDate")?.also { if (!isIsoDate(it)) bad("firstDate") },
+            lastDate = o.strOrNull("lastDate")?.also { if (!isIsoDate(it)) bad("lastDate") },
+            updatedAt = o.strOrNull("updatedAt")?.also { if (!DATE_TIME.matches(it)) bad("updatedAt") },
+            failedCollections = o.strings("failedCollections").onEach { if (!isIsoDate(it)) bad("failedCollections") },
+        )
+    }
+
+    private fun timelineEvent(o: JSONObject): TimelineEvent {
+        val summary = o.arrOrNull("summary")?.let { a -> List(a.length()) { a.strAt(it) } }
+        if (summary == null && !o.isNull("summary")) bad("summary")
+        return TimelineEvent(
+            id = o.str("id"),
+            title = o.str("title"),
+            summary = summary,
+            publishedAt = o.str("publishedAt").also { if (!DATE_TIME.matches(it)) bad("publishedAt") },
+            date = o.str("date").also { if (!isIsoDate(it)) bad("date") },
+            keywords = o.strings("keywords"),
+            reasons = o.strings("reasons"),
+            sources = o.arr("sources").mapObjects { TimelineSource(it.str("name"), it.str("title"), it.str("url")) },
+        )
+    }
+
+    /** GET /api/keywords 200 */
+    fun savedKeywords(text: String): List<SavedKeyword> = jsonArray(text).mapObjects(::savedKeyword)
+
+    /** POST /api/keywords 201 · PATCH /api/keywords/{id} 200 */
+    fun savedKeyword(text: String): SavedKeyword = savedKeyword(jsonObject(text))
+
+    private fun savedKeyword(o: JSONObject) = SavedKeyword(
+        id = o.str("id"),
+        name = o.str("name"),
+        // 색은 저장 슬롯 0~4(서버 publicKeyword) — 그 밖 값이면 화면에 쓸 색이 없다
+        color = o.int("color").also { if (it !in 0..4) bad("color") },
+        alerts = o.bool("alerts"),
+        createdAt = o.str("createdAt").also { if (!DATE_TIME.matches(it)) bad("createdAt") },
+    )
+
     /** 오류 본문: Hono { message } · Better Auth { code, message }. 빈 message는 없음으로(웹 data?.message || …) */
     fun errorBody(text: String): Pair<String?, String?> {
         val o = try { jsonValue(text) as? JSONObject } catch (e: RuntimeException) { null } ?: return null to null

@@ -47,7 +47,7 @@ import kotlin.math.min
 private val PILL = RoundedCornerShape(percent = 50)
 
 /**
- * 머리(index.html 436~468 · CSS 76~126 · 반응 383~402): 로고(→ 이슈맵) · 보기 전환(이슈맵 · 랭킹) · 북마크(세 번째 탭) · 계정.
+ * 머리(index.html 436~468 · CSS 76~126 · 반응 383~402): 로고(→ 이슈맵) · 보기 전환(이슈맵 · 랭킹 · 키워드) · 북마크(네 번째 탭) · 계정.
  * 웹 grid 1fr auto 1fr(가운데 = 화면 가운데), 640 이하 auto 1fr auto(가운데 = 남은 칸 가운데). 알림 종 · 앱 설치는 앱에 없음(v1).
  */
 @Composable
@@ -136,11 +136,13 @@ private fun ViewSwitch(view: View, bp: Breakpoints, actions: ScreenActions) {
     ) {
         SwitchTab(View.MAP, WebIcons.map, str(Str.TAB_MAP), view, bp, actions, TestTags.TAB_MAP)
         SwitchTab(View.LIST, WebIcons.list, str(Str.TAB_LIST), view, bp, actions, TestTags.TAB_LIST)
+        // 키워드(웹 .switch 세 번째 단추 — 웹도 아이콘 없음)
+        SwitchTab(View.KEYWORDS, null, str(Str.KW_TAB), view, bp, actions, TestTags.TAB_KEYWORDS)
     }
 }
 
 @Composable
-private fun SwitchTab(target: View, icon: ImageVector, text: String, view: View, bp: Breakpoints, actions: ScreenActions, tag: String) {
+private fun SwitchTab(target: View, icon: ImageVector?, text: String, view: View, bp: Breakpoints, actions: ScreenActions, tag: String) {
     val c = WebTheme.colors
     val on = view == target
     val padX = when { bp.tiny -> 10.dp; bp.narrow -> 12.dp; else -> 16.dp }
@@ -153,8 +155,8 @@ private fun SwitchTab(target: View, icon: ImageVector, text: String, view: View,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         val color = if (on) c.text else c.muted
-        // 아이콘 .8(웹 .switch svg) = 이름 글자 옆 그림 — 3:1 이상(ThemeContrastTest)
-        WebIcon(icon, color, Modifier.size(13.dp).alpha(0.8f))
+        // 아이콘 .8(웹 .switch svg) = 이름 글자 옆 그림 — 3:1 이상(ThemeContrastTest). 키워드 탭은 웹처럼 글자만
+        if (icon != null) WebIcon(icon, color, Modifier.size(13.dp).alpha(0.8f))
         Text(text, style = WebType.tab, color = color, maxLines = 1)
     }
 }

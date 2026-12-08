@@ -20,9 +20,9 @@ enum class SectionKey(val key: String) {
     }
 }
 
-/** 웹 해시 화면 3개(index.html 1352 ORDER) */
+/** 웹 해시 화면 4개(index.html 1355 ORDER) */
 enum class View(val hash: String) {
-    MAP("map"), LIST("list"), BOOKMARKS("bookmarks");
+    MAP("map"), LIST("list"), BOOKMARKS("bookmarks"), KEYWORDS("keywords");
 
     companion object {
         fun of(hash: String?): View? = entries.firstOrNull { it.hash == hash }
@@ -91,3 +91,63 @@ data class WidgetItem(val title: String, val path: String, val id: String?, val 
 class WidgetPayload(val widget: Widget, val json: String) {
     override fun toString(): String = "WidgetPayload(date=${widget.date}, items=${widget.items.size})"
 }
+
+// ── 키워드(O16 A단계): 웹 keywords.js가 쓰는 세 응답. 모두 서버 순서 그대로 쓰고 앱이 다시 정렬하지 않는다 ──
+
+/** GET /api/keyword-pool items[] — 합쳐진 표기는 variants(많이 쓰인 순), 숫자는 서버가 센 값 */
+data class PoolKeyword(
+    val name: String,
+    val variants: List<String>,
+    /** 랭킹에 오른 서로 다른 날 수(수집일 기준 — 보도일수가 아니다) */
+    val days: Int,
+    val events: Int,
+    /** 일별 합계가 아니라 가장 큰 연관기사 수 */
+    val maxArticleCount: Int,
+    val sections: List<SectionKey>,
+    val firstDate: String,
+    val lastDate: String,
+)
+
+/** GET /api/keyword-pool 200. events · taggedEvents = 빈 이유를 가르는 값(AC-17-4) */
+data class KeywordPool(
+    val days: Int,
+    val from: String,
+    val to: String,
+    val total: Int,
+    val items: List<PoolKeyword>,
+    val events: Int,
+    val taggedEvents: Int,
+    val firstDate: String?,
+    val lastDate: String?,
+    val updatedAt: String?,
+)
+
+data class TimelineSource(val name: String, val title: String, val url: String)
+
+/** GET /api/timeline items[] — fingerprints는 중복 판정용이라 화면에 쓰지 않아 읽지 않는다(웹도 같음) */
+data class TimelineEvent(
+    val id: String,
+    val title: String,
+    val summary: List<String>?,
+    val publishedAt: String,
+    /** 대표 기사 KST 보도일 */
+    val date: String,
+    val keywords: List<String>,
+    val reasons: List<String>,
+    val sources: List<TimelineSource>,
+)
+
+/** GET /api/timeline 200 */
+data class TimelineResult(
+    val items: List<TimelineEvent>,
+    val nextCursor: String?,
+    val total: Int,
+    val relatedCount: Int,
+    val firstDate: String?,
+    val lastDate: String?,
+    val updatedAt: String?,
+    val failedCollections: List<String>,
+)
+
+/** 관심 키워드(openapi SavedKeyword). color 0~4 = 저장 슬롯 색, baseline · 세션 id는 서버가 내려주지 않는다 */
+data class SavedKeyword(val id: String, val name: String, val color: Int, val alerts: Boolean, val createdAt: String)

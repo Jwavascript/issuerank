@@ -1,0 +1,4 @@
+[
+  { "id": "0f0d9b1e-7b1a-4a0c-9c1a-2b3c4d5e6f70", "name": "반도체 수출", "color": 0, "alerts": true, "createdAt": "2026-12-01T09:00:00.000Z" },
+  { "id": "1a1d9b1e-7b1a-4a0c-9c1a-2b3c4d5e6f71", "name": "국회 본회의", "color": 1, "alerts": false, "createdAt": "2026-12-02T09:00:00.000Z" }
+]

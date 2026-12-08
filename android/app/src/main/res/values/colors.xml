@@ -21,6 +21,17 @@
     <color name="s_wor">#3f93ad</color>
     <color name="s_it">#8467c4</color>
 
+    <!--
+      키워드 칩 색(ex12/public/keywords.css .kw-color-0~4 — 저장 슬롯 0~4). 웹도 밝게 · 어둡게 같은 값이라 values-night에 없음.
+      칩은 색 점 + 키워드 이름을 함께 보이므로 점은 뜻을 전하지 않는 장식(섹션 범례 점과 같음) — 대비 보정 대상 밖(C11).
+      앱은 저장하지 않은 임시 키워드에 색을 주지 않아 5~7번 색과 해시 색은 쓰지 않는다(PLAN_ops_O16 '안 하는 것').
+    -->
+    <color name="kw_color_0">#5377d5</color>
+    <color name="kw_color_1">#c57620</color>
+    <color name="kw_color_2">#30846c</color>
+    <color name="kw_color_3">#a15cb6</color>
+    <color name="kw_color_4">#ba526d</color>
+
     <!-- 적응형 아이콘 바탕(계획 9절) — 밝게/어둡게 같음 -->
     <color name="ic_launcher_background">#161616</color>
 

@@ -51,6 +51,9 @@ object Messages {
             ?: Msg.Res(if (error.kind == ErrorKind.NETWORK) Str.OFFLINE_TITLE else Str.TRY_LATER),
     )
 
+    /** 키워드 화면의 상태 글(웹 `e.message || '…'`): 서버가 준 글이 있으면 그대로, 없으면 그 자리의 웹 문구 */
+    fun statusText(error: ApiError, fallback: Str): Msg = error.message?.let { Msg.Server(it) } ?: Msg.Res(fallback)
+
     /** 개인 API(북마크 · 폴더) 401: 웹 api() 592~596 — 로그아웃 상태로 + "로그인이 필요합니다" · 단추 "로그인" */
     val loginRequired: Toast = Toast(Msg.Res(Str.LOGIN_REQUIRED), Str.LOGIN)
 

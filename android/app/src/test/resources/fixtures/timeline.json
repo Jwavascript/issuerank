@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "id": "ev-1",
+      "key": "2026-12-06|반도체 수출",
+      "title": "반도체 수출 11월에도 최대치",
+      "summary": ["11월 반도체 수출이 다시 최대치를 기록했다.", "정부는 설비 투자 세액공제를 확대한다고 밝혔다."],
+      "publishedAt": "2026-12-06T21:40:00.000Z",
+      "date": "2026-12-07",
+      "collectedOn": "2026-12-07",
+      "keywords": ["반도체 수출", "수출"],
+      "reasons": ["랭킹 1위", "연관기사 184건"],
+      "fingerprints": ["a1b2c3"],
+      "sources": [
+        { "name": "연합뉴스", "title": "반도체 수출 최대치", "url": "https://news.naver.com/a" },
+        { "name": "메모", "title": "내부 메모", "url": "javascript:alert(1)" }
+      ]
+    },
+    {
+      "id": "ev-2",
+      "key": "2026-12-01|국회 본회의",
+      "title": "국회 본회의 예산안 처리",
+      "summary": null,
+      "publishedAt": "2026-12-01T05:10:00.000Z",
+      "date": "2026-12-01",
+      "collectedOn": "2026-12-01",
+      "keywords": ["국회 본회의"],
+      "reasons": [],
+      "fingerprints": [],
+      "sources": [{ "name": "연합뉴스", "title": "예산안 처리", "url": "https://news.naver.com/b" }]
+    }
+  ],
+  "nextCursor": "2026-12-01T05:10:00.000Z|ev-2",
+  "total": 24,
+  "relatedCount": 31,
+  "firstDate": "2026-10-07",
+  "lastDate": "2026-12-07",
+  "updatedAt": "2026-12-07T04:31:27.000Z",
+  "failedCollections": ["2026-11-19"]
+}

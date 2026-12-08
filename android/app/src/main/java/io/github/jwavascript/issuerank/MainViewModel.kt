@@ -7,6 +7,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.jwavascript.issuerank.data.AddKeyword
 import io.github.jwavascript.issuerank.data.ApiResult
 import io.github.jwavascript.issuerank.data.AppRoutes
 import io.github.jwavascript.issuerank.data.AuthUser
@@ -21,15 +22,22 @@ import io.github.jwavascript.issuerank.data.Inputs
 import io.github.jwavascript.issuerank.data.Issue
 import io.github.jwavascript.issuerank.data.IssueLink
 import io.github.jwavascript.issuerank.data.IssueRankApi
+import io.github.jwavascript.issuerank.data.KeywordMode
+import io.github.jwavascript.issuerank.data.KeywordOrder
+import io.github.jwavascript.issuerank.data.KeywordPeriod
+import io.github.jwavascript.issuerank.data.KeywordPool
+import io.github.jwavascript.issuerank.data.KeywordRules
 import io.github.jwavascript.issuerank.data.KstDate
 import io.github.jwavascript.issuerank.data.Messages
 import io.github.jwavascript.issuerank.data.Msg
 import io.github.jwavascript.issuerank.data.PersonalFailure
 import io.github.jwavascript.issuerank.data.Ranking
 import io.github.jwavascript.issuerank.data.RankingLoad
+import io.github.jwavascript.issuerank.data.SavedKeyword
 import io.github.jwavascript.issuerank.data.SectionKey
 import io.github.jwavascript.issuerank.data.ShortcutOutcome
 import io.github.jwavascript.issuerank.data.Str
+import io.github.jwavascript.issuerank.data.TimelineEvent
 import io.github.jwavascript.issuerank.data.Toast
 import io.github.jwavascript.issuerank.data.View
 import io.github.jwavascript.issuerank.data.loadRanking
@@ -77,6 +85,55 @@ data class FolderPicker(val issueId: String, val name: String = "")
 data class FolderDelete(val folder: Folder, val busy: Boolean = false)
 
 /**
+ * 키워드 화면 상태(웹 keywords.js의 모듈 변수들). 개인 목록 · 검색 결과는 **메모리에만** 두고 SavedStateHandle에 넣지 않는다.
+ * 문구는 키(Msg)로만 — 글자는 strings_web.xml에 있다.
+ */
+data class KeywordsState(
+    /** 풀을 한 번이라도 불렀나(웹 poolLoaded) — 키워드 탭에 처음 들어올 때만 부른다 */
+    val poolLoaded: Boolean = false,
+    val poolDays: Int = KeywordRules.DEFAULT_POOL_DAYS,
+    val pool: KeywordPool? = null,
+    val poolStatus: List<Msg> = emptyList(),
+    val poolError: Boolean = false,
+    /** 검색창 입력(웹 #kwInput — maxlength 40) */
+    val input: String = "",
+    /** 창이 입력 값을 스스로 바꾼 횟수(비움) — 화면 입력 칸은 이 값이 바뀔 때만 다시 읽음(AuthForm.revision과 같은 규칙) */
+    val inputRevision: Int = 0,
+    /** 함께 보는 키워드(최대 3개, 웹 terms) */
+    val terms: List<String> = emptyList(),
+    val period: KeywordPeriod = KeywordPeriod.MONTH,
+    val order: KeywordOrder = KeywordOrder.DESC,
+    val mode: KeywordMode = KeywordMode.MAJOR,
+    val items: List<TimelineEvent> = emptyList(),
+    /** 다음 쪽 커서(null = 더 볼 것 없음) */
+    val cursor: String? = null,
+    val coverage: List<Msg> = emptyList(),
+    val status: List<Msg> = emptyList(),
+    val statusError: Boolean = false,
+    val searching: Boolean = false,
+    /** 내 관심 키워드(로그인 때만) */
+    val saved: List<SavedKeyword> = emptyList(),
+    /** 이 계정으로 저장 목록을 한 번이라도 불렀나 — 풀과 같은 규칙으로 키워드 화면에서만 부른다 */
+    val savedLoaded: Boolean = false,
+    /** "관심 키워드 · 알림 설정" 펼침 */
+    val settingsOpen: Boolean = false,
+) {
+    val hasMore: Boolean get() = cursor != null
+
+    fun isSelected(name: String): Boolean = KeywordRules.isSelected(terms, name)
+
+    /** 저장 색(0~4) 또는 null = 아직 저장하지 않은 키워드 */
+    fun colorOf(name: String): Int? = KeywordRules.colorOf(saved, name)
+
+    /** 고른 키워드 중 아직 저장하지 않은 것(웹 kwSave의 pending) */
+    val pendingSaves: List<String>
+        get() = terms.filter { term -> saved.none { KeywordRules.normalize(it.name) == KeywordRules.normalize(term) } }
+
+    // 개인 키워드 · 검색 결과는 글로 남기지 않음
+    override fun toString(): String = "KeywordsState(poolDays=$poolDays, terms=${terms.size}, items=${items.size}, saved=${saved.size})"
+}
+
+/**
  * 화면 상태 하나(웹 state + ranking — index.html 619~633). 돌리기에는 ViewModel이 남고, 날짜 · 탭은 SavedStateHandle로 다시 열기에도 남음.
  * user · bookmarks · folders = 계정 상태(웹 loggedIn · bookmarks · folders), 창 3개(로그인 · 폴더 고르기 · 폴더 삭제) = A4.
  */
@@ -107,6 +164,8 @@ data class UiState(
     val auth: AuthForm = AuthForm(),
     val picker: FolderPicker? = null,
     val folderDelete: FolderDelete? = null,
+    /** 키워드 화면(O16 A단계) */
+    val keywords: KeywordsState = KeywordsState(),
 ) {
     val dateLine: DateLine get() = DateLine(date, today, view, ranking)
     val selected: Issue? get() = selectedId?.let { ranking?.issueById(it) }
@@ -181,6 +240,13 @@ class MainViewModel(
     /** 네트워크로 실패한 요청 — '다시 시도' = 같은 요청(웹 offline.html = 그 주소 새로 고침) */
     private var failed: Request? = null
 
+    /** 키워드 풀 · 타임라인 요청 순서(웹 poolRequest · request): 마지막 요청만 그린다 */
+    private var poolSeq = 0
+    private var searchSeq = 0
+
+    /** 키워드 설정 쓰기 중(웹 keywords.js busy): 그동안 저장 · 삭제 · 알림 토글을 받지 않는다 */
+    private var keywordBusy = false
+
     private data class Request(val date: String?, val shortcut: IssueLink?)
 
     // ── 시작 · 앱 경로 ──
@@ -193,7 +259,13 @@ class MainViewModel(
         if (started) return
         started = true
         sessionJob = viewModelScope.launch { restoreSession() }
-        if (path != null) open(path) else load(saved[KEY_DATE], null)
+        if (path != null) {
+            open(path)
+        } else {
+            // 되살린 탭이 키워드면 들어온 것으로 본다(setView를 거치지 않는 길 — 프로세스가 죽었다 살아난 경우)
+            if (_state.value.view == View.KEYWORDS) enterKeywords()
+            load(saved[KEY_DATE], null)
+        }
     }
 
     /** onNewIntent의 앱 경로(떠 있는 화면 — 위젯을 다시 누름): 새로 열 때와 같은 처리(그 날짜 랭킹 → 상세 / 목록 / 첫 화면) */
@@ -285,6 +357,8 @@ class MainViewModel(
     private fun setView(view: View) {
         saved[KEY_VIEW] = view.hash
         _state.update { it.copy(view = view, selectedId = null, picker = null) }
+        // 웹 go() → view === 'keywords'면 keywordUI.entered()(index.html 1382)
+        if (view == View.KEYWORDS) enterKeywords()
     }
 
     /** 이슈맵 확대(null = 전체) — 웹 data-zoom: 상세를 닫음 */
@@ -325,14 +399,30 @@ class MainViewModel(
      */
     private suspend fun applyUser(user: AuthUser?) {
         authVersion++
+        // 웹 refreshUser(1116~1121): 쓰던 계정이 **다른 계정으로 바뀌면** 고른 키워드 · 결과를 비우고 진행 중 검색을 버린다
+        val switched = _state.value.user?.let { it.id != user?.id } == true
+        if (switched) searchSeq++
         _state.update { s ->
             s.copy(
                 user = user, bookmarks = emptyList(), folders = emptyList(), folderFilter = BookmarkView.ALL,
                 selectedId = null, picker = null, folderDelete = null,
                 auth = if (user != null && s.auth.open && !s.auth.busy) s.auth.closed() else s.auth,
+                keywords = if (switched) {
+                    s.keywords.copy(
+                        saved = emptyList(), savedLoaded = false, terms = emptyList(), items = emptyList(), cursor = null,
+                        coverage = emptyList(), searching = false,
+                        status = listOf(Msg.Res(Str.KW_NEED_TERMS)), statusError = false,
+                    )
+                } else {
+                    s.keywords.copy(saved = emptyList(), savedLoaded = false)
+                },
             )
         }
-        if (user != null) loadBookmarks()
+        if (user != null) {
+            loadBookmarks()
+            // 저장 목록은 키워드 화면을 보고 있을 때만(다른 탭만 보는 사람에게 개인 조회를 일으키지 않음 — 풀과 같은 규칙)
+            if (_state.value.view == View.KEYWORDS) refreshSavedKeywords()
+        }
     }
 
     /** 웹 currentAccount(version): 응답 때 그 계정이 그대로인지 */
@@ -653,6 +743,240 @@ class MainViewModel(
             if (currentAccount(version)) notify(Toast(Msg.Res(Str.TOAST_FOLDER_DELETED, listOf(d.folder.name))))
         }
     }
+
+    // ── 키워드 화면(웹 keywords.js — 풀 · 타임라인 · 관심 키워드). 알림 전달(웹푸시 기기 연결)은 앱에 없음(PLAN_ops_O16 B단계) ──
+
+    private fun editKeywords(change: (KeywordsState) -> KeywordsState) = _state.update { it.copy(keywords = change(it.keywords)) }
+
+    /** 상태 줄 한 번에(웹 status(text, error)) */
+    private fun keywordStatus(error: Boolean, vararg parts: Msg) =
+        editKeywords { it.copy(status = parts.toList(), statusError = error) }
+
+    /** 키워드 탭에 들어올 때(웹 keywordUI.entered): 풀은 처음 한 번만 · 고른 키워드가 없으면 안내 */
+    private fun enterKeywords() {
+        if (!_state.value.keywords.poolLoaded) {
+            editKeywords { it.copy(poolLoaded = true) }
+            loadPool()
+        }
+        if (!_state.value.keywords.savedLoaded && _state.value.user != null) refreshSavedKeywords()
+        if (_state.value.keywords.terms.isEmpty()) keywordStatus(false, Msg.Res(Str.KW_PROMPT))
+    }
+
+    /** 저장 목록 첫 조회(이 계정으로 한 번만 — 실패해도 다시 부르지 않는다, 웹 refreshUser와 같음) */
+    private fun refreshSavedKeywords() {
+        editKeywords { it.copy(savedLoaded = true) }
+        viewModelScope.launch { loadSavedKeywords() }
+    }
+
+    /** 기간 단추 7 · 30(웹 data-kw-pool): 같은 기간을 다시 누르면 조회하지 않는다 */
+    fun setPoolDays(days: Int) {
+        if (days !in KeywordRules.POOL_DAYS || days == _state.value.keywords.poolDays) return
+        editKeywords { it.copy(poolDays = days) }
+        loadPool()
+    }
+
+    /**
+     * 웹 loadPool(): 기간 단추 상태 → "키워드를 불러오고 있습니다…" → 목록 · 상태 글.
+     * 실패면 목록을 비우고 서버 글(없으면 웹 문구) + "기간 단추로 다시 시도해 주세요."
+     */
+    private fun loadPool() {
+        val seq = ++poolSeq
+        val days = _state.value.keywords.poolDays
+        editKeywords { it.copy(poolStatus = listOf(Msg.Res(Str.KW_POOL_LOADING)), poolError = false) }
+        viewModelScope.launch {
+            val result = api.keywordPool(days)
+            if (seq != poolSeq) return@launch
+            when (result) {
+                is ApiResult.Ok -> editKeywords {
+                    it.copy(pool = result.value, poolError = false, poolStatus = KeywordRules.poolStatus(result.value, result.value.updatedAt))
+                }
+                is ApiResult.Fail -> editKeywords {
+                    it.copy(
+                        pool = null, poolError = true,
+                        poolStatus = listOf(Messages.statusText(result.error, Str.KW_POOL_FAIL), Msg.Res(Str.KW_POOL_RETRY)),
+                    )
+                }
+            }
+        }
+    }
+
+    /** 검색창 입력(웹 maxlength 40) */
+    fun setKeywordInput(value: String) = editKeywords { it.copy(input = Inputs.limit(value, KeywordRules.NAME_MAX)) }
+
+    /** "키워드 추가"(웹 kwSearch submit): 입력 칸은 늘 비우고, 넣을 수 없으면 그 이유를 보인다 */
+    fun submitKeyword() {
+        val input = _state.value.keywords.input
+        editKeywords { it.copy(input = "", inputRevision = it.inputRevision + 1) }
+        addKeyword(input)
+    }
+
+    /** 풀 항목 · 저장 칩 누름(웹 data-kw-select): 이미 고른 것이면 빼고, 아니면 넣는다 */
+    fun toggleKeyword(name: String) {
+        if (_state.value.keywords.isSelected(name)) removeKeyword(name) else addKeyword(name)
+    }
+
+    private fun addKeyword(input: String) {
+        when (val judged = KeywordRules.add(_state.value.keywords.terms, input)) {
+            is AddKeyword.Ok -> {
+                editKeywords { it.copy(terms = it.terms + judged.name) }
+                search(more = false)
+            }
+            // 웹 add(): 길이 · 상한은 오류 색, 중복은 보통 글
+            else -> judged.message?.let { keywordStatus(judged != AddKeyword.Duplicate, Msg.Res(it)) }
+        }
+    }
+
+    /** 칩 × (웹 data-kw-remove): 관심 저장은 그대로 두고 비교에서만 뺀다 */
+    fun removeKeyword(name: String) {
+        editKeywords { it.copy(terms = KeywordRules.remove(it.terms, name)) }
+        search(more = false)
+    }
+
+    fun setKeywordPeriod(period: KeywordPeriod) {
+        if (period == _state.value.keywords.period) return
+        editKeywords { it.copy(period = period) }
+        search(more = false)
+    }
+
+    fun setKeywordOrder(order: KeywordOrder) {
+        if (order == _state.value.keywords.order) return
+        editKeywords { it.copy(order = order) }
+        search(more = false)
+    }
+
+    fun setKeywordMode(mode: KeywordMode) {
+        if (mode == _state.value.keywords.mode) return
+        editKeywords { it.copy(mode = mode) }
+        search(more = false)
+    }
+
+    /** "검색" 단추(웹 #kwRun) */
+    fun runKeywordSearch() = search(more = false)
+
+    /** "이전 보도 더 보기"(웹 #kwMore — 커서가 있을 때만). 찾는 중에는 무시(웹은 그동안 단추를 막음) */
+    fun loadMoreKeywordNews() {
+        if (_state.value.keywords.searching) return
+        search(more = true)
+    }
+
+    /**
+     * 웹 search(more): 새 검색이면 결과 · 커서 · 저장 범위를 먼저 비우고, 고른 키워드가 없으면 안내만.
+     * 늦게 온 앞 응답은 버리고(요청 번호), 더 보기는 같은 조건 + 커서로 받아 **같은 id는 뒤에 온 것으로 합친다**.
+     */
+    private fun search(more: Boolean) {
+        val seq = ++searchSeq
+        val before = _state.value.keywords
+        if (!more) editKeywords { it.copy(items = emptyList(), cursor = null, coverage = emptyList()) }
+        if (before.terms.isEmpty()) {
+            // 앞 검색이 아직 돌고 있었다면 그 응답은 번호가 달라 버려지므로 '찾는 중'도 여기서 끝낸다
+            editKeywords { it.copy(searching = false, status = listOf(Msg.Res(Str.KW_NEED_TERMS)), statusError = false) }
+            return
+        }
+        val cursor = if (more) before.cursor ?: return else null
+        val query = KeywordRules.query(before.terms, before.period, before.order, before.mode, KstDate.today(clock), cursor)
+        editKeywords { it.copy(searching = true, status = listOf(Msg.Res(Str.KW_SEARCHING)), statusError = false) }
+        viewModelScope.launch {
+            val result = api.timeline(query)
+            if (seq != searchSeq) return@launch
+            when (result) {
+                is ApiResult.Ok -> {
+                    val value = result.value
+                    val items = if (more) KeywordRules.merge(_state.value.keywords.items, value.items) else value.items
+                    editKeywords {
+                        it.copy(
+                            items = items, cursor = value.nextCursor, searching = false, statusError = false,
+                            coverage = KeywordRules.coverage(value, value.updatedAt),
+                            status = KeywordRules.searchStatus(value, items.size, query),
+                        )
+                    }
+                }
+                is ApiResult.Fail -> editKeywords {
+                    it.copy(
+                        searching = false, statusError = true,
+                        status = listOf(Messages.statusText(result.error, Str.KW_SEARCH_FAIL), Msg.Res(Str.KW_SEARCH_RETRY)),
+                    )
+                }
+            }
+        }
+    }
+
+    /** 웹 refreshUser의 목록 부분: 로그인 상태면 관심 키워드를 받고, 실패면(그 계정일 때) 상태 글 */
+    private suspend fun loadSavedKeywords() {
+        if (_state.value.user == null) return
+        val version = authVersion
+        when (val result = personal { api.keywords() }) {
+            null -> Unit
+            is ApiResult.Ok -> if (currentAccount(version)) editKeywords { it.copy(saved = result.value) }
+            is ApiResult.Fail -> if (currentAccount(version)) keywordStatus(true, Messages.statusText(result.error, Str.KW_SAVED_FAIL))
+        }
+    }
+
+    /**
+     * 웹 mutate(task): 보내는 중이면 무시 · 비로그인은 로그인 창 · 끝나면 목록을 다시 받고 결과 글.
+     * 실패는 서버 글(없으면 "설정을 저장하지 못했습니다"), 401 · 계정 바뀜은 personal()이 처리하므로 글 없이 끝낸다.
+     */
+    private fun keywordMutate(done: Msg, task: suspend () -> ApiResult<Any?>?) {
+        if (keywordBusy) return
+        if (_state.value.user == null) {
+            requestLogin(null)
+            return
+        }
+        val version = authVersion
+        keywordBusy = true
+        viewModelScope.launch {
+            try {
+                val result = task()
+                if (result is ApiResult.Fail) {
+                    if (currentAccount(version)) keywordStatus(true, Messages.statusText(result.error, Str.KW_MUTATE_FAIL))
+                    return@launch
+                }
+                if (result == null) return@launch
+                loadSavedKeywords()
+                if (currentAccount(version)) keywordStatus(false, done)
+            } finally {
+                keywordBusy = false
+            }
+        }
+    }
+
+    /**
+     * "선택한 키워드 저장"(웹 #kwSave): 아직 저장하지 않은 것만 하나씩 저장한다.
+     * 저장할 게 없으면 그 이유만, 5개를 넘기면 요청 없이 거절(서버 409와 같은 글).
+     */
+    fun saveSelectedKeywords() {
+        val k = _state.value.keywords
+        if (_state.value.user == null) {
+            requestLogin(null)
+            return
+        }
+        val pending = k.pendingSaves
+        if (pending.isEmpty()) {
+            keywordStatus(false, Msg.Res(if (k.terms.isEmpty()) Str.KW_ADD_FIRST else Str.KW_ALREADY_SAVED))
+            return
+        }
+        if (k.saved.size + pending.size > KeywordRules.MAX_SAVED) {
+            keywordStatus(true, Msg.Res(Str.KW_SAVE_MAX))
+            return
+        }
+        keywordMutate(Msg.Res(Str.KW_SAVE_DONE)) {
+            var result: ApiResult<SavedKeyword>? = null
+            for (name in pending) {
+                result = personal { api.saveKeyword(name) }
+                if (result !is ApiResult.Ok) break
+            }
+            result
+        }
+    }
+
+    /** 저장 키워드의 "아침 알림" 토글(웹 data-kw-alert). 전달 기기 연결은 웹에서 한다(화면 안내 kw_device_note) */
+    fun setKeywordAlert(id: String, alerts: Boolean) =
+        keywordMutate(Msg.Res(if (alerts) Str.KW_ALERTS_ON else Str.KW_ALERTS_OFF)) { personal { api.setKeywordAlert(id, alerts) } }
+
+    /** 저장 키워드 삭제(웹 data-kw-delete) */
+    fun deleteSavedKeyword(id: String) = keywordMutate(Msg.Res(Str.KW_DELETED)) { personal { api.deleteKeyword(id) } }
+
+    /** "관심 키워드 · 알림 설정" 펼치기 · 접기(웹 <details>) */
+    fun toggleKeywordSettings() = editKeywords { it.copy(settingsOpen = !it.settingsOpen) }
 
     /** 토스트 하나(웹 toast) */
     fun notify(toast: Toast, onAction: (() -> Unit)? = null) {
