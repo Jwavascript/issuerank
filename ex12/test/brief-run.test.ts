@@ -178,6 +178,20 @@ describe('명령 출력(보안)', () => {
     for (const banned of ['row.body', 'result.rows.map(JSON', 'JSON.stringify']) expect(source).not.toContain(banned);
   });
 
+  it('수동 실행 워크플로는 편수를 받아 analyze만 돌리고 비밀값이 섞이면 요약에 붙이지 않는다', () => {
+    const workflow = readFileSync('../.github/workflows/analyze.yml', 'utf8');
+    expect(workflow).toContain('npm run --silent analyze -- --count "$COUNT"');
+    expect(workflow).toContain('secrets.some(secret => text.includes(secret))');
+    expect(workflow).toContain('ANALYZE_OUTPUT_BLOCKED');
+    expect(workflow).toContain('  group: daily'); // 하루 실행과 겹치지 않게 같은 그룹
+    // 뉴스 · 랭킹 단계는 돌지 않는다(뉴스 요청 0) · 사람이 누를 때만 돈다
+    for (const banned of ['run daily', 'run collect', 'run summarize', 'schedule:']) expect(workflow).not.toContain(banned);
+    // 하루 실행은 그대로 0편이다(켜는 결정은 따로) — 주석에는 켜는 방법이 적혀 있으므로 실행 줄만 본다
+    const daily = readFileSync('../.github/workflows/daily.yml', 'utf8');
+    expect(daily).toContain('npm run daily 2>&1 | tee');
+    expect(daily).not.toMatch(/npm run daily\s+--/);
+  });
+
   it('키가 없거나 상한이 범위를 벗어나면 DB에 접속하기 전에 멈춘다', () => {
     const guard = source.indexOf('connectDb()');
     expect(source.indexOf("OPENAI_API_KEY가 없습니다")).toBeLessThan(guard);
